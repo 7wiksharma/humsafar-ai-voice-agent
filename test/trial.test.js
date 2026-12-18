@@ -120,3 +120,17 @@ test('TRY_KEY opens only the test page, and turns are rate-limited', async () =>
   assert.equal((await turn()).status, 429);
   await h.stop();
 });
+
+test('ai-check reports when the built-in lines were used', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'humsafar-ai-'));
+  fs.mkdirSync(path.join(tmp, 'data'));
+  fs.copyFileSync(new URL('../data/stories.json', import.meta.url), path.join(tmp, 'data', 'stories.json'));
+  const h = createServer(loadConfig({ ADMIN_KEY: 'a', DATA_DIR: path.join(tmp, 'data') }), { log: { log() {}, warn() {}, error() {} } });
+  const b = `http://127.0.0.1:${await h.start(0)}`;
+  assert.equal((await fetch(`${b}/ai-check`)).status, 404);
+  const r = await (await fetch(`${b}/ai-check?key=a`)).json();
+  assert.equal(r.aiAnswered, false);
+  assert.equal(r.decision.action, 'connect');
+  assert.equal(r.decision.storyId, 'hi-01');
+  await h.stop();
+});

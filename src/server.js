@@ -242,6 +242,23 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
       listeners.delete(send);
     });
   });
+  // Quick check that the AI key works: /ai-check?key=ADMIN_KEY
+  app.get('/ai-check', adminOnly, async (req, res) => {
+    const started = Date.now();
+    const sample = 'Board exam mein bahut kam marks aaye, ghar pe sab cousin se compare karte hain';
+    const d = await fastBrain.decide({
+      stage: 'listening', lang: 'hi', text: sample, allText: sample, turn: 1,
+      history: [{ role: 'caller', text: sample }], stories, played: [],
+    });
+    res.json({
+      provider: config.llmProvider,
+      model: config.llmModel || '(default)',
+      aiAnswered: Boolean(d.ms),
+      note: d.ms ? 'The AI answered.' : 'The AI did not answer in time or failed; the built-in lines were used. Check LLM_API_KEY, LLM_MODEL and LLM_BASE_URL, and the Render logs.',
+      totalMs: Date.now() - started,
+      decision: { action: d.action, storyId: d.storyId, reply: d.reply },
+    });
+  });
   app.get('/contributions', adminOnly, (req, res) => res.json({ plays: store.plays(), contributions: store.contributions() }));
 
   // ---- WebSocket for ConversationRelay ----

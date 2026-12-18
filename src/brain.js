@@ -157,7 +157,8 @@ async function openaiCall(config, system, messages) {
     { authorization: `Bearer ${config.llmApiKey}` },
     {
       model: config.llmModel,
-      max_tokens: 300,
+      // Room for models that think before answering (they spend tokens on that first).
+      max_tokens: 1024,
       temperature: 0.6,
       messages: [{ role: 'system', content: system }, ...messages],
     },

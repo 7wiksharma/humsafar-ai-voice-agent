@@ -50,7 +50,22 @@ Dhyan rakhna:
 
 **$25 code aane ke baad:** upgrade karo, US number kharido, Render mein `VOICE_ENGINE=relay` kar do, aur number ka webhook `https://humsafar-xxxx.onrender.com/voice` par set karo. Bas.
 
-## 2. AI ko asli banao (optional, par demo ke liye achha)
+## 2. AI ko asli banao (Gemini, free)
+
+**Render par (sabse aasaan):**
+1. [Google AI Studio](https://aistudio.google.com) mein Google account se login karo → **Get API key** → **Create API key**. Key copy karo.
+2. Render → humsafar → **Environment** mein yeh 4 values set karo, phir **Save**:
+   - `LLM_PROVIDER` = `openai`
+   - `LLM_BASE_URL` = `https://generativelanguage.googleapis.com/v1beta/openai`
+   - `LLM_MODEL` = `gemini-4-hydrogen`
+   - `LLM_API_KEY` = tumhari Gemini key
+3. 2 minute baad kholo: `https://humsafar-65yt.onrender.com/ai-check?key=<ADMIN_KEY>`
+   - `"aiAnswered": true` aaye toh AI chal raha hai.
+   - `false` aaye toh key, model ka naam ya base URL check karo.
+
+Free tier mein Google tumhare prompts apne products sudharne ke liye use kar sakta hai, isliye testing mein koi bahut personal baat mat bolna.
+
+## 2b. Laptop par AI (optional)
 
 Abhi operator **mock** mode mein hai, yaani fixed lines bolta hai. Asli AI ke liye:
 
