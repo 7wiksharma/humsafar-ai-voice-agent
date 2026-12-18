@@ -65,5 +65,10 @@ export function loadConfig(env = process.env) {
 
     // Key for the /live and /contributions pages. Empty = pages switched off.
     adminKey: env.ADMIN_KEY || '',
+    // A second key ONLY for the /try test page, safe to share with friends.
+    // It does not open /live or /contributions. Change it any time to cut off access.
+    tryKey: env.TRY_KEY || '',
+    // Max operator turns per person (IP address) per hour on /try, to protect costs.
+    tryTurnsPerHour: int(env.TRY_TURNS_PER_HOUR, 60),
   };
 }

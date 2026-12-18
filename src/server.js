@@ -60,6 +60,7 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
 
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1); // Render and ngrok sit in front of the app
   app.use(express.urlencoded({ extended: false }));
 
   const twilioOnly = (req, res, next) => {
@@ -69,11 +70,28 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     log.warn(`[http] rejected unsigned request to ${req.originalUrl}`);
     return res.status(403).send('Forbidden');
   };
+  // In a URL, "+" turns into a space, so a key like "ab+cd" arrives as "ab cd".
+  const givenKey = (req) => String(req.query.key || '').replace(/ /g, '+');
   const adminOnly = (req, res, next) => {
-    // In a URL, "+" turns into a space, so a key like "ab+cd" arrives as "ab cd".
-    const given = String(req.query.key || '').replace(/ /g, '+');
-    if (config.adminKey && given === config.adminKey) return next();
+    if (config.adminKey && givenKey(req) === config.adminKey) return next();
     return res.status(404).send('Not found');
+  };
+  // The test page opens with the admin key or the shareable TRY_KEY.
+  const testersOnly = (req, res, next) => {
+    const k = givenKey(req);
+    if ((config.adminKey && k === config.adminKey) || (config.tryKey && k === config.tryKey)) return next();
+    return res.status(404).send('Not found');
+  };
+  // Simple per-IP limit for /api/try.
+  const tryHits = new Map();
+  const tryLimit = (req, res, next) => {
+    const hour = Math.floor(Date.now() / 3600000);
+    const key = `${hour}:${req.ip}`;
+    const n = (tryHits.get(key) || 0) + 1;
+    tryHits.set(key, n);
+    if (tryHits.size > 5000) tryHits.clear();
+    if (n > config.tryTurnsPerHour) return res.status(429).json({ error: 'Too many turns this hour. Please try again later.' });
+    return next();
   };
   const xml = (res, body) => res.type('text/xml').send(body);
 
@@ -135,8 +153,8 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
 
   // ---- Browser test page: talk to the operator from a phone's Chrome, no Twilio ----
   const trySessions = createSessions({ brain: fastBrain, stories, audioUrl, onEvent });
-  app.get('/try', adminOnly, (req, res) => res.type('html').send(tryPage(req.query.key)));
-  app.post('/api/try', adminOnly, express.json({ limit: '10kb' }), async (req, res) => {
+  app.get('/try', testersOnly, (req, res) => res.type('html').send(tryPage(req.query.key)));
+  app.post('/api/try', testersOnly, tryLimit, express.json({ limit: '10kb' }), async (req, res) => {
     const id = `web-${String(req.body?.session || 'x').slice(0, 40)}`;
     const session = trySessions.get(id);
     const op = session.operator;

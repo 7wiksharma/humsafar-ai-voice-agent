@@ -48,7 +48,7 @@ export function tryPage(key) {
   <h1>Humsafar</h1><small>test line</small>
   <div class="lang"><button data-l="hi">हिंदी</button><button data-l="en" class="on">English</button></div>
 </header>
-<div id="feed"><p class="note">This page talks to the same operator as the phone line, using your phone's voice and microphone. Tap “Call Humsafar” to begin.</p></div>
+<div id="feed"><p class="note">A test of the Humsafar line. The operator here speaks with your phone's built-in voice; the real phone line uses a natural AI voice, and stories are recorded by people. What you say is shown to the Humsafar team for testing. Tap “Call Humsafar” to begin.</p></div>
 <footer>
   <div id="call"><button id="start">📞 Call Humsafar</button></div>
   <div id="talk" style="display:none">
@@ -73,10 +73,25 @@ document.querySelectorAll('.lang button').forEach((b) => b.onclick = () => {
 });
 
 // ---- speaking ----
+// Pick the most natural voice the phone or browser has. Edge's "Online (Natural)" voices
+// and Google's network voices sound far less robotic than the default offline ones.
+function voiceScore(v) {
+  const n = v.name.toLowerCase();
+  let s = 0;
+  if (n.includes('natural')) s += 4;
+  if (n.includes('neural') || n.includes('wavenet')) s += 3;
+  if (n.includes('online')) s += 2;
+  if (n.includes('google')) s += 2;
+  if (!v.localService) s += 1;
+  return s;
+}
 function pickVoice(l) {
   const want = l === 'hi' ? ['hi-IN'] : ['en-IN', 'en-GB', 'en-US'];
   const voices = speechSynthesis.getVoices();
-  for (const w of want) { const v = voices.find((x) => x.lang.replace('_','-') === w); if (v) return v; }
+  for (const w of want) {
+    const matches = voices.filter((x) => x.lang.replace('_', '-') === w).sort((a, b) => voiceScore(b) - voiceScore(a));
+    if (matches.length) return matches[0];
+  }
   return voices.find((x) => x.lang.startsWith(l)) || null;
 }
 function speak(text, l) {
@@ -121,6 +136,7 @@ async function send(body) {
   let data;
   try {
     const r = await fetch('/api/try?key=' + encodeURIComponent(KEY), { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ session, lang, ...body }) });
+    if (r.status === 429) { status('Too many turns this hour. Please try again later.'); busy = false; return; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
     data = await r.json();
   } catch (e) { status('Could not reach the line (' + e.message + '). The server may be waking up, try again in a minute.'); busy = false; return; }

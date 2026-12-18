@@ -104,3 +104,19 @@ test('admin key with + / = characters works even when + arrives as a space', asy
   assert.equal((await fetch(`${b}/try?key=ab+c`)).status, 404);
   await h.stop();
 });
+
+test('TRY_KEY opens only the test page, and turns are rate-limited', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'humsafar-trykey-'));
+  fs.mkdirSync(path.join(tmp, 'data'));
+  fs.copyFileSync(new URL('../data/stories.json', import.meta.url), path.join(tmp, 'data', 'stories.json'));
+  const h = createServer(loadConfig({ ADMIN_KEY: 'admin1', TRY_KEY: 'dost2026', TRY_TURNS_PER_HOUR: '2', DATA_DIR: path.join(tmp, 'data') }), { log: { log() {}, warn() {}, error() {} } });
+  const b = `http://127.0.0.1:${await h.start(0)}`;
+  assert.equal((await fetch(`${b}/try?key=dost2026`)).status, 200);
+  assert.equal((await fetch(`${b}/live?key=dost2026`)).status, 404, 'friends cannot open the live transcript');
+  assert.equal((await fetch(`${b}/contributions?key=dost2026`)).status, 404);
+  const turn = () => fetch(`${b}/api/try?key=dost2026`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: 'f', text: 'hello there friend' }) });
+  assert.equal((await turn()).status, 200);
+  assert.equal((await turn()).status, 200);
+  assert.equal((await turn()).status, 429);
+  await h.stop();
+});

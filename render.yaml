@@ -20,6 +20,9 @@ services:
       # Secret for /try and /live. Render makes a random one; see it in the Environment tab.
       - key: ADMIN_KEY
         generateValue: true
+      # Shareable key for friends to test /try (does not open /live).
+      - key: TRY_KEY
+        sync: false
       # Fill these in the Render dashboard (never in this file):
       - key: TWILIO_AUTH_TOKEN
         sync: false
