@@ -1,0 +1,79 @@
+# Humsafar chalane ki guide (Satwik ke liye)
+
+Har step ek baar mein ek. Koi step atke toh wahin ruk jao, aage mat badho.
+
+## 1. Apne laptop par code chalao (aaj hi, free)
+
+1. **Node.js install karo:** [nodejs.org](https://nodejs.org) se **LTS** version download karke install karo.
+2. **Code laao:** VS Code kholo, Terminal mein yeh chalao:
+   ```
+   git clone https://github.com/7wiksharma/humsafar-ai-voice-agent
+   cd humsafar-ai-voice-agent
+   npm install
+   ```
+3. **Tests chalao:** `npm test`. Aakhir mein `# pass 26` aur `# fail 0` dikhna chahiye.
+4. **Operator se baat karo, typing se:** `npm run chat`
+   - Likho jaise caller bolta hai, jaise *"board exam mein marks kam aaye"* ya *"I got laid off"*.
+   - `/1` = ek aur kahani, `/2` = apni kahani record karna, `/0` = alvida, `/quit` = band.
+   - Isme Twilio ka koi kharcha nahi lagta.
+
+## 2. AI ko asli banao (optional, par demo ke liye achha)
+
+Abhi operator **mock** mode mein hai, yaani fixed lines bolta hai. Asli AI ke liye:
+
+1. `.env.example` ko copy karke `.env` naam ki file banao.
+2. Kisi AI provider ki API key lo. Free tier wale options: Google AI Studio (Gemini) ya Groq. Free limits khud check kar lena.
+3. `.env` mein bharo:
+   ```
+   LLM_PROVIDER=openai
+   LLM_API_KEY=tumhari-key
+   LLM_MODEL=provider-ke-console-mein-likha-model-ka-naam
+   LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+   ```
+   Groq ke liye base URL hai `https://api.groq.com/openai/v1`.
+4. `npm run chat` dobara chalao. Upar `brain: openai` likha aana chahiye.
+
+**API key kabhi GitHub par mat daalna, aur kisi ko mat bhejna.** `.env` file `.gitignore` mein hai, isliye woh apne aap upload nahi hogi.
+
+AI fail ho ya slow ho, toh operator apne aap mock lines par chala jaata hai. Call kabhi chup nahi hogi.
+
+## 3. Asli phone call (promo code aane ke baad)
+
+1. **Upgrade:** Twilio Console → Upgrade → Starting balance page par **Promo Code** tab → code daalo. Card ka amount mat chuno. Yeh trial khatam hone se pehle karna hai, yaani **16 January se pehle**.
+2. **Number kharido:** Phone Numbers → Buy a number → **United States**, aur **Voice** tick ho.
+3. **Server ko internet par laao:** [ngrok](https://ngrok.com) install karo, phir:
+   ```
+   npm start
+   ngrok http 8080
+   ```
+   ngrok jo `https://...` address de, use `.env` mein `PUBLIC_BASE_URL` mein daalo, aur `npm start` dobara chalao.
+4. **Number ko server se jodo:** Twilio Console → tumhara number → **Voice configuration** → "A call comes in" → **Webhook** → `https://<ngrok-address>/voice` → **HTTP POST** → Save.
+5. `.env` mein `TWILIO_AUTH_TOKEN` daalo (Console → Account Info). Yeh sirf yeh check karta hai ki request sach mein Twilio se aayi hai.
+6. **Call karo, sasta tareeka:** US number dial karne ke bajay Humsafar se apne phone par call karwao. Isme Twilio credit se lagbhag $0.05 per minute lagta hai, aur tumhare mobile ka koi kharcha nahi.
+   - `.env` mein `TWILIO_ACCOUNT_SID`, `TWILIO_NUMBER` (tumhara US number, jaise `+1555...`) aur `ALLOWED_OUTBOUND_NUMBERS=+91XXXXXXXXXX` (tumhara mobile) bharo.
+   - Doosre terminal mein chalao: `curl -X POST "https://<ngrok-address>/call-me?key=<ADMIN_KEY>&to=%2B91XXXXXXXXXX"`
+   - Phone bajega, uthao, aur Humsafar se baat karo.
+   - Judges US number par seedha call karenge, unke liye kuch alag nahi karna.
+
+**Hindi pehli call mein test karo.** Agar Hindi theek se samajh ya bol nahi pa raha, toh `.env` mein `LANGUAGE_MODE=en-US` kar do aur mujhe ya kisi AI ko batao.
+
+**Live screen (video ke liye):** `.env` mein `ADMIN_KEY` rakho, phir browser mein `https://<address>/live?key=<ADMIN_KEY>` kholo. Call ke dauraan caller ki baat, operator ka jawab, aur kaunsi kahani chali, sab dikhega.
+
+## 4. Recordings jodna
+
+1. Saari recordings ek folder mein rakho, jaise `recordings/`. Har file ka naam story id se shuru ho, jaise `hi-01-results.m4a`.
+2. [ffmpeg](https://ffmpeg.org/download.html) install karo.
+3. Chalao: `npm run audio -- recordings --trim 6`
+   - `--trim 6` shuru ke 6 second kaat deta hai, jahan consent line hai. Consent line chhoti ya lambi ho toh number badal do.
+4. Files `public/audio/` mein aa jaayengi. Agli call se recording bajegi.
+
+## 5. Submission se pehle (deadline: 26 January, subah 6:30 IST)
+
+- [ ] Server aisi jagah chale jo **16 February tak band na ho**. ngrok laptop band hone par band ho jaata hai. Free hosting jo "sleep" karti hai, usme pehli call fail ho sakti hai. Isliye hosting soch-samajh kar chuno.
+- [ ] Twilio number us server se juda ho, aur ek test call ho chuki ho.
+- [ ] Video **3 minute se kam**, YouTube par **Public**, aur pehle 10–15 second mein asli call chalti dikhe. Hindi wale hisson par English subtitles.
+- [ ] GitHub repo public ho, aur upar About section mein MIT license dikhe.
+- [ ] Devpost description mein yeh line zaroor ho: *"The 8 demo stories are scripted composites written for this prototype and read aloud by volunteers."*
+- [ ] Devpost form mein phone number aur testing instructions.
+
+**Deadline ke baad repo, video ya server mein kuch mat badalna**, warna prize risk mein pad sakta hai.

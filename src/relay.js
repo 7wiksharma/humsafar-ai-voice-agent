@@ -1,0 +1,80 @@
+// One WebSocket connection = one phone call through Twilio ConversationRelay.
+// Twilio sends us the caller's words as text; we send back text to speak,
+// audio to play, or "end" to hand the call back to our /connect-action webhook.
+import { createOperator } from './operator.js';
+
+export function handleRelayConnection(ws, { config, brain, stories, audioUrl, onEvent, log = console }) {
+  let callSid = 'unknown';
+  const emit = (event) => onEvent({ callSid, at: Date.now(), ...event });
+  const operator = createOperator({ brain, stories, audioUrl, onEvent: emit, log });
+  const timers = new Set();
+
+  const send = (msg) => {
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  };
+
+  function perform(actions) {
+    for (const a of actions) {
+      if (a.type === 'say') {
+        const msg = { type: 'text', token: a.text, last: true };
+        if (config.languageMode === 'multi') msg.lang = 'multi';
+        send(msg);
+      } else if (a.type === 'play') {
+        // Stories play to the end: background noise shouldn't cut someone's story off.
+        send({ type: 'play', source: a.url, interruptible: false, preemptible: false });
+      } else if (a.type === 'end') {
+        const t = setTimeout(() => {
+          timers.delete(t);
+          send({ type: 'end', handoffData: JSON.stringify(a.handoff) });
+        }, a.delayMs || 0);
+        timers.add(t);
+      }
+    }
+  }
+
+  // Handle messages one at a time, in order, even while the AI is thinking.
+  let queue = Promise.resolve();
+  const enqueue = (fn) => {
+    queue = queue.then(fn).catch((err) => log.error('[relay] error handling message:', err));
+    return queue;
+  };
+
+  ws.on('message', (raw) => {
+    let msg;
+    try {
+      msg = JSON.parse(raw.toString());
+    } catch {
+      log.warn('[relay] ignoring non-JSON message');
+      return;
+    }
+    switch (msg.type) {
+      case 'setup':
+        callSid = msg.callSid || callSid;
+        emit({ kind: 'call-start', from: msg.from });
+        break;
+      case 'prompt':
+        // With partial prompts off, Twilio only sends finished sentences (last=true).
+        if (msg.last === false) break;
+        enqueue(async () => perform(await operator.handleUtterance(msg.voicePrompt, msg.lang)));
+        break;
+      case 'dtmf':
+        enqueue(() => perform(operator.handleDtmf(String(msg.digit))));
+        break;
+      case 'interrupt':
+        emit({ kind: 'interrupt', heard: msg.utteranceUntilInterrupt });
+        break;
+      case 'error':
+        log.error('[relay] Twilio reported an error:', msg.description);
+        break;
+      default:
+        break;
+    }
+  });
+
+  ws.on('close', () => {
+    for (const t of timers) clearTimeout(t);
+    emit({ kind: 'call-end' });
+  });
+
+  return { operator, done: () => queue };
+}

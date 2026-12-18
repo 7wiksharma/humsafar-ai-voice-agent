@@ -1,0 +1,109 @@
+# Humsafar
+
+**You call an AI. A human voice answers.**
+
+Humsafar (Hindi for "fellow traveller") is a phone line run by an AI night operator. You call and say what you're going through, in Hindi or English. The operator doesn't give advice. It listens, asks at most one gentle question, then connects you to a story from the Humsafar library, told in a human voice, about getting through something similar. Afterwards you can hear another story, or leave your own for the next caller.
+
+It works on any phone, including a basic keypad phone, with no app, no internet and no reading.
+
+Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 2: The Voice-First NPC.
+
+## A call, start to finish
+
+1. **Greeting.** The operator answers: "Humsafar line, namaste. You've reached the night operator. I'm an AI…"
+2. **Listening.** The caller talks. The operator replies in the caller's language and asks one question if it needs to.
+3. **Connecting.** By the second turn at the latest, the operator picks a story and plays the recording.
+4. **After the story.** The caller says (or presses) what's next: **1** another story, **2** record their own, **0** goodbye.
+5. **Leaving a story.** The AI part of the call ends and Twilio records up to two minutes. The recording is saved for human review before anyone else hears it.
+
+**Safety first.** Every caller sentence is checked before any AI call. If someone talks about ending their life or hurting themselves, stories stop for the rest of the call and the operator gives a helpline instead: Tele-MANAS (14416) in India, 988 in the US.
+
+## How Twilio powers it
+
+| Twilio feature | What Humsafar uses it for |
+| --- | --- |
+| Programmable Voice phone number | Callers and judges dial in |
+| **ConversationRelay** | Speech-to-text (Deepgram, Hindi and English auto-detected), text-to-speech (ElevenLabs), turn-taking, interruptions and keypad digits over one WebSocket |
+| ConversationRelay `play` messages | Plays the human story recordings in the middle of the AI conversation |
+| ConversationRelay `end` + `handoffData` | Hands the call from the AI to a recording step |
+| TwiML `<Record>` + recording callbacks | Callers leave their own story for the next caller |
+| Webhook signatures (`X-Twilio-Signature`) | Rejects requests that don't come from Twilio |
+
+```mermaid
+flowchart LR
+  Caller((Caller)) -- phone call --> Number[Twilio number]
+  Number -- POST /voice --> Server[Humsafar server]
+  Server -- TwiML Connect + ConversationRelay --> CR[ConversationRelay]
+  CR <-- "WebSocket /relay: prompts, text, play, dtmf" --> Server
+  Server --> Safety{Safety check}
+  Safety -- crisis --> Helpline[Helpline message]
+  Safety -- ok --> Brain[AI brain: Claude / Gemini / rules]
+  Brain --> Library[(Story library + recordings)]
+  CR -- "end: record" --> Action[POST /connect-action]
+  Action -- TwiML Record --> Review[(Stories waiting for review)]
+```
+
+## About the demo stories
+
+The 8 stories in `data/stories.json` (4 Hindi, 4 English) are **scripted composites written for this prototype and read aloud by volunteers**. They are not the readers' own life stories, and the operator never claims they are: it calls each one "a voice from the Humsafar library". In real use, the library grows from callers who record their own stories at the end of a call, after a person reviews them.
+
+Until a story's recording is added, the operator reads its text in the AI voice, so the whole flow can be tested before any recording exists.
+
+## Run it
+
+Needs Node.js 20.6 or newer.
+
+```bash
+npm install
+cp .env.example .env      # then fill in the values
+npm test                  # 26 automated tests, no Twilio needed
+npm run chat              # talk to the operator by typing, no cost
+npm start                 # the real server
+```
+
+To take real calls:
+
+1. Expose the server over HTTPS, for example `ngrok http 8080`, and put that address in `PUBLIC_BASE_URL`.
+2. In the Twilio Console, open your phone number. Under **Voice**, set "A call comes in" to **Webhook**, `https://<your address>/voice`, **HTTP POST**.
+3. Call the number. Or have Humsafar ring you: set `TWILIO_ACCOUNT_SID`, `TWILIO_NUMBER` and `ALLOWED_OUTBOUND_NUMBERS`, then `POST /call-me?key=<ADMIN_KEY>&to=<your number>`.
+
+Add recordings with `npm run audio -- <folder>` (needs ffmpeg). Files must start with the story id, for example `hi-01-results.m4a`.
+
+### Settings
+
+| Variable | What it does |
+| --- | --- |
+| `PUBLIC_BASE_URL` | Public https address of the server |
+| `TWILIO_AUTH_TOKEN` | Used only to check webhook signatures |
+| `LANGUAGE_MODE` | `multi` (Hindi + English) or `en-US` |
+| `LLM_PROVIDER` | `mock` (no key), `anthropic`, or `openai` (any OpenAI-compatible API) |
+| `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL` | AI provider settings |
+| `LLM_TIMEOUT_MS` | If the AI is slower than this, the operator uses built-in lines |
+| `MAX_CALLS_PER_NUMBER_PER_DAY` | Cost guard |
+| `ADMIN_KEY` | Opens `/live` (live call transcript) and `/contributions` |
+
+## Project layout
+
+```
+src/server.js     HTTP webhooks + WebSocket server
+src/relay.js      one ConversationRelay session (one call)
+src/operator.js   the call's state machine: listen, connect, after-story, safety
+src/brain.js      AI providers + rule-based fallback
+src/safety.js     crisis check and helpline lines (English + Hindi)
+src/matcher.js    keyword story matching (fallback and offline mode)
+src/twiml.js      TwiML for connect, record and hangup
+src/live.js       /live switchboard page for the demo
+data/stories.json the story library
+scripts/chat.js   typing simulator
+test/             unit and end-to-end tests
+```
+
+## What's next
+
+- Text a caller when their recorded story helps someone else.
+- A review page to approve caller stories into the library.
+- More languages, starting with Marathi and Tamil.
+
+## License
+
+MIT

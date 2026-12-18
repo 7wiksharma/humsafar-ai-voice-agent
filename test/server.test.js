@@ -1,0 +1,135 @@
+// End-to-end: starts the real server and talks to it the way Twilio does.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import WebSocket from 'ws';
+import { createServer } from '../src/server.js';
+import { loadConfig } from '../src/config.js';
+import { computeSignature } from '../src/signature.js';
+
+const TOKEN = 'test-auth-token';
+let humsafar; let base; let config;
+
+before(async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'humsafar-'));
+  const dataDir = path.join(tmp, 'data');
+  const audioDir = path.join(tmp, 'audio');
+  fs.mkdirSync(dataDir);
+  fs.mkdirSync(audioDir);
+  fs.copyFileSync(new URL('../data/stories.json', import.meta.url), path.join(dataDir, 'stories.json'));
+  fs.writeFileSync(path.join(audioDir, 'en-01-layoff.mp3'), 'fake mp3');
+  config = loadConfig({
+    PUBLIC_BASE_URL: 'https://line.example.com',
+    TWILIO_AUTH_TOKEN: TOKEN,
+    DATA_DIR: dataDir,
+    AUDIO_DIR: audioDir,
+    ADMIN_KEY: 'admin',
+    MAX_CALLS_PER_NUMBER_PER_DAY: '2',
+  });
+  const quiet = { log() {}, warn() {}, error() {} };
+  humsafar = createServer(config, { log: quiet });
+  const port = await humsafar.start(0);
+  base = `http://127.0.0.1:${port}`;
+});
+
+after(() => humsafar.stop());
+
+// POST like Twilio, with a valid signature for the public URL.
+async function twilioPost(pathname, params, { sign = true } = {}) {
+  const headers = { 'content-type': 'application/x-www-form-urlencoded' };
+  if (sign) headers['x-twilio-signature'] = computeSignature(TOKEN, config.publicBaseUrl + pathname, params);
+  return fetch(base + pathname, { method: 'POST', headers, body: new URLSearchParams(params) });
+}
+
+test('incoming call gets ConversationRelay TwiML', async () => {
+  const res = await twilioPost('/voice', { CallSid: 'CA1', From: '+911111111111' });
+  assert.equal(res.status, 200);
+  const xml = await res.text();
+  assert.match(xml, /<ConversationRelay url="wss:\/\/line\.example\.com\/relay"/);
+  assert.match(xml, /welcomeGreeting="Humsafar line/);
+});
+
+test('unsigned webhooks are rejected', async () => {
+  const res = await twilioPost('/voice', { CallSid: 'CA2', From: '+912222222222' }, { sign: false });
+  assert.equal(res.status, 403);
+});
+
+test('daily limit per number protects the credit', async () => {
+  const from = { CallSid: 'CA3', From: '+913333333333' };
+  await twilioPost('/voice', from);
+  await twilioPost('/voice', from);
+  const third = await (await twilioPost('/voice', from)).text();
+  assert.match(third, /call again tomorrow/);
+});
+
+test('connect-action: record handoff starts a recording, anything else hangs up', async () => {
+  const rec = await (await twilioPost('/connect-action', { SessionStatus: 'ended', HandoffData: JSON.stringify({ action: 'record', lang: 'hi' }) })).text();
+  assert.match(rec, /<Record /);
+  assert.match(rec, /language="hi-IN"/);
+  const bye = await (await twilioPost('/connect-action', { SessionStatus: 'ended', HandoffData: JSON.stringify({ action: 'goodbye' }) })).text();
+  assert.match(bye, /<Hangup\/>/);
+  const broken = await (await twilioPost('/connect-action', { SessionStatus: 'failed', HandoffData: 'not json' })).text();
+  assert.match(broken, /<Hangup\/>/);
+});
+
+test('recorded stories are saved for review with a masked number', async () => {
+  const res = await twilioPost('/recording-status', {
+    RecordingStatus: 'completed', RecordingSid: 'RE1', RecordingUrl: 'https://api.twilio.com/rec/RE1', RecordingDuration: '42', CallSid: 'CA9', From: '+919876543210',
+  });
+  assert.equal(res.status, 204);
+  const data = await (await fetch(`${base}/contributions?key=admin`)).json();
+  assert.equal(data.contributions.at(-1).from, '***3210');
+  assert.equal(data.contributions.at(-1).status, 'pending_review');
+  assert.equal((await fetch(`${base}/contributions?key=wrong`)).status, 404);
+});
+
+test('audio files are served and health reports which recordings exist', async () => {
+  assert.equal(await (await fetch(`${base}/audio/en-01-layoff.mp3`)).text(), 'fake mp3');
+  const health = await (await fetch(`${base}/health`)).json();
+  assert.deepEqual(health.recordingsReady, ['en-01']);
+  assert.equal(health.brain, 'mock');
+});
+
+test('a full call over the WebSocket, the way ConversationRelay talks', async () => {
+  const ws = new WebSocket(base.replace('http', 'ws') + '/relay');
+  const inbox = [];
+  const waiters = [];
+  ws.on('message', (m) => {
+    inbox.push(JSON.parse(m.toString()));
+    waiters.splice(0).forEach((w) => w());
+  });
+  const next = (pred, ms = 9000) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed out waiting for message')), ms);
+    const check = () => {
+      const i = inbox.findIndex(pred);
+      if (i !== -1) { clearTimeout(timer); resolve(inbox.splice(i, 1)[0]); } else waiters.push(check);
+    };
+    check();
+  });
+  await new Promise((r) => ws.on('open', r));
+  const send = (m) => ws.send(JSON.stringify(m));
+
+  send({ type: 'setup', sessionId: 'VX1', callSid: 'CA100', from: '+919999999999', to: '+15550000000', customParameters: {} });
+  send({ type: 'prompt', voicePrompt: 'I got laid off last week', lang: 'en', last: true });
+  const ask = await next((m) => m.type === 'text');
+  assert.equal(ask.last, true);
+  assert.equal(ask.lang, 'multi');
+
+  send({ type: 'prompt', voicePrompt: 'and I have not told anyone', lang: 'en', last: true });
+  const play = await next((m) => m.type === 'play');
+  assert.equal(play.source, 'https://line.example.com/audio/en-01-layoff.mp3');
+  assert.equal(play.interruptible, false);
+
+  send({ type: 'dtmf', digit: '2' });
+  const end = await next((m) => m.type === 'end');
+  assert.deepEqual(JSON.parse(end.handoffData), { action: 'record', lang: 'en' });
+  ws.close();
+});
+
+test('call-me only rings allowed numbers and needs the admin key', async () => {
+  assert.equal((await fetch(`${base}/call-me?key=wrong&to=%2B911234567890`, { method: 'POST' })).status, 404);
+  const res = await fetch(`${base}/call-me?key=admin&to=%2B911234567890`, { method: 'POST' });
+  assert.equal(res.status, 400);
+});

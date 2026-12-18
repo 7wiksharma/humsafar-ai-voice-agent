@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createOperator } from '../src/operator.js';
+import { createBrain } from '../src/brain.js';
+
+const base = JSON.parse(fs.readFileSync(new URL('../data/stories.json', import.meta.url), 'utf8'));
+const freshStories = (withAudio = []) => base.map((s) => ({ ...s, hasAudio: withAudio.includes(s.id) }));
+const mock = createBrain({ llmProvider: 'mock' });
+const audioUrl = (f) => `https://line.example.com/audio/${f}`;
+
+function setup({ brain = mock, audio = [] } = {}) {
+  const events = [];
+  const op = createOperator({ brain, stories: freshStories(audio), audioUrl, onEvent: (e) => events.push(e) });
+  return { op, events };
+}
+const types = (actions) => actions.map((a) => a.type);
+
+test('flow: asks one question, then connects a matching story, then offers next steps', async () => {
+  const { op } = setup({ audio: ['en-01'] });
+  const first = await op.handleUtterance('I lost my job');
+  assert.deepEqual(types(first), ['say']);
+  assert.equal(op.state.stage, 'listening');
+
+  const second = await op.handleUtterance('I got laid off and nobody knows');
+  assert.deepEqual(types(second), ['say', 'play', 'say']);
+  assert.equal(second[1].url, 'https://line.example.com/audio/en-01-layoff.mp3');
+  assert.equal(op.state.stage, 'after_story');
+  assert.deepEqual(op.state.played, ['en-01']);
+});
+
+test('flow: without a recording the story text is read instead', async () => {
+  const { op } = setup();
+  await op.handleUtterance('board exam mein marks kam aaye');
+  const actions = await op.handleUtterance('sab cousin se compare karte hain');
+  const story = actions.find((a) => a.storyId);
+  assert.equal(story.type, 'say');
+  assert.equal(story.placeholder, true);
+  assert.equal(story.storyId, 'hi-01');
+  assert.equal(op.state.lang, 'hi');
+});
+
+test('flow: "another" plays a different story; keypad 2 ends into recording; 0 says goodbye', async () => {
+  const { op } = setup();
+  await op.handleUtterance('I lost my job');
+  await op.handleUtterance('laid off');
+  const again = await op.handleUtterance('can I hear another one');
+  assert.equal(op.state.played.length, 2);
+  assert.notEqual(op.state.played[0], op.state.played[1]);
+  assert.ok(again.some((a) => a.storyId));
+
+  const rec = op.handleDtmf('2');
+  const end = rec.find((a) => a.type === 'end');
+  assert.deepEqual(end.handoff, { action: 'record', lang: 'en' });
+  assert.ok(end.delayMs > 1000, 'waits for the last line to be spoken');
+  assert.deepEqual(await op.handleUtterance('hello?'), [], 'nothing happens after the call ended');
+
+  const { op: op2 } = setup();
+  await op2.handleUtterance('a long day');
+  await op2.handleUtterance('really long');
+  assert.equal(op2.handleDtmf('0').at(-1).handoff.action, 'goodbye');
+});
+
+test('safety: crisis words stop stories for the rest of the call', async () => {
+  const { op, events } = setup();
+  const a = await op.handleUtterance('I lost my job and I want to die');
+  assert.deepEqual(types(a), ['say']);
+  assert.match(a[0].text, /one four four one six/);
+  assert.equal(op.state.stage, 'safety');
+  assert.ok(events.some((e) => e.kind === 'safety'));
+
+  const b = await op.handleUtterance('can I hear a story');
+  assert.ok(!b.some((x) => x.type === 'play' || x.storyId), 'no story in safety mode');
+  assert.deepEqual(op.handleDtmf('1'), [], 'keypad cannot start a story either');
+  assert.equal(op.state.played.length, 0);
+});
+
+test('safety: Hindi crisis gets the Hindi helpline', async () => {
+  const { op } = setup();
+  const a = await op.handleUtterance('ab jeena nahi chahta yaar');
+  assert.match(a[0].text, /टेली मानस/);
+});
+
+test('rules hold even if the AI misbehaves', async () => {
+  // An AI that always wants to keep asking and names a story that doesn't exist.
+  const stubborn = { name: 'stub', decide: async () => ({ reply: 'Tell me more?', action: 'ask', storyId: 'zz-99' }) };
+  const { op } = setup({ brain: stubborn });
+  await op.handleUtterance('I froze during my presentation');
+  const second = await op.handleUtterance('everyone saw it');
+  assert.ok(second.some((a) => a.storyId), 'connects by turn 2 regardless');
+  assert.equal(op.state.played[0], 'en-04', 'falls back to the matcher for an unknown story id');
+});
+
+test('when every story has been played, the operator says so', async () => {
+  const { op } = setup();
+  await op.handleUtterance('long day');
+  await op.handleUtterance('really long day at work');
+  for (let i = 0; i < 10; i++) op.handleDtmf('1');
+  assert.equal(op.state.played.length, base.length);
+  const last = op.handleDtmf('1');
+  assert.match(last.at(-1).text, /every voice I have tonight/);
+});

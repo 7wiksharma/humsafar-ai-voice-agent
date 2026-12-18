@@ -1,0 +1,21 @@
+{
+  "name": "humsafar",
+  "version": "1.0.0",
+  "description": "Humsafar: a voice-first phone line where an AI operator listens, then connects the caller to a human voice from a library of stories about getting through hard times. Built on Twilio ConversationRelay.",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "chat": "node --env-file-if-exists=.env scripts/chat.js",
+    "audio": "node scripts/prepare-audio.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}
