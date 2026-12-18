@@ -54,6 +54,8 @@ export function loadConfig(env = process.env) {
     llmModel: env.LLM_MODEL || '',
     llmBaseUrl: (env.LLM_BASE_URL || '').replace(/\/+$/, ''),
     llmTimeoutMs: int(env.LLM_TIMEOUT_MS, 6000),
+    // For "thinking" models: how much to think (e.g. "none", "low"). Empty = provider default.
+    llmReasoningEffort: env.LLM_REASONING_EFFORT || '',
 
     // Cost guards for the $25 credit.
     maxCallsPerNumberPerDay: int(env.MAX_CALLS_PER_NUMBER_PER_DAY, 15),

@@ -15,7 +15,7 @@ import { WebSocketServer } from 'ws';
 import { fileURLToPath } from 'node:url';
 
 import { loadConfig } from './config.js';
-import { createBrain } from './brain.js';
+import { createBrain, listModels } from './brain.js';
 import { loadStories, refreshAudio } from './stories.js';
 import { createStore, maskNumber } from './store.js';
 import { handleRelayConnection } from './relay.js';
@@ -243,20 +243,36 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     });
   });
   // Quick check that the AI key works: /ai-check?key=ADMIN_KEY
+  // Calls the AI with a long time limit, shows the real error, how long it took,
+  // and the fastest-looking models the provider offers.
   app.get('/ai-check', adminOnly, async (req, res) => {
-    const started = Date.now();
     const sample = 'Board exam mein bahut kam marks aaye, ghar pe sab cousin se compare karte hain';
-    const d = await fastBrain.decide({
+    const ctx = {
       stage: 'listening', lang: 'hi', text: sample, allText: sample, turn: 1,
       history: [{ role: 'caller', text: sample }], stories, played: [],
-    });
+    };
+    const probe = await brain.probe(ctx, 20000);
+    let models;
+    if (config.llmProvider === 'openai' && config.llmApiKey) {
+      try {
+        models = (await listModels(config)).filter((id) => /flash|lite|mini|fast|instant|haiku/i.test(id)).slice(0, 30);
+      } catch (err) {
+        models = `could not list models: ${err.message}`;
+      }
+    }
+    const phoneLimitMs = Math.min(config.llmTimeoutMs, 3500);
     res.json({
       provider: config.llmProvider,
       model: config.llmModel || '(default)',
-      aiAnswered: Boolean(d.ms),
-      note: d.ms ? 'The AI answered.' : 'The AI did not answer in time or failed; the built-in lines were used. Check LLM_API_KEY, LLM_MODEL and LLM_BASE_URL, and the Render logs.',
-      totalMs: Date.now() - started,
-      decision: { action: d.action, storyId: d.storyId, reply: d.reply },
+      reasoningEffort: config.llmReasoningEffort || '(default)',
+      aiAnswered: probe.ok,
+      ms: probe.ms,
+      fastEnoughForTrialCalls: probe.ok ? probe.ms <= phoneLimitMs : false,
+      error: probe.error,
+      unreadableAnswer: probe.raw,
+      decision: probe.decision,
+      lastErrorDuringCalls: brain.lastError,
+      fasterModelsYouCanTry: models,
     });
   });
   app.get('/contributions', adminOnly, (req, res) => res.json({ plays: store.plays(), contributions: store.contributions() }));

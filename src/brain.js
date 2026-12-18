@@ -140,31 +140,41 @@ async function postJson(url, headers, body, timeoutMs) {
   return res.json();
 }
 
-async function anthropicCall(config, system, messages) {
+async function anthropicCall(config, system, messages, timeoutMs = config.llmTimeoutMs) {
   const data = await postJson(
     'https://api.anthropic.com/v1/messages',
     { 'x-api-key': config.llmApiKey, 'anthropic-version': '2023-06-01' },
     { model: config.llmModel || 'claude-haiku-5-5', max_tokens: 300, system, messages },
-    config.llmTimeoutMs,
+    timeoutMs,
   );
   return (data.content || []).map((c) => c.text || '').join('');
 }
 
-async function openaiCall(config, system, messages) {
+async function openaiCall(config, system, messages, timeoutMs = config.llmTimeoutMs) {
   const base = config.llmBaseUrl || 'https://api.openai.com/v1';
-  const data = await postJson(
-    `${base}/chat/completions`,
-    { authorization: `Bearer ${config.llmApiKey}` },
-    {
-      model: config.llmModel,
-      // Room for models that think before answering (they spend tokens on that first).
-      max_tokens: 1024,
-      temperature: 0.6,
-      messages: [{ role: 'system', content: system }, ...messages],
-    },
-    config.llmTimeoutMs,
-  );
+  const body = {
+    model: config.llmModel,
+    // Room for models that think before answering (they spend tokens on that first).
+    max_tokens: 1024,
+    temperature: 0.6,
+    messages: [{ role: 'system', content: system }, ...messages],
+  };
+  // Optional: ask a "thinking" model to think less, for faster phone replies (e.g. "none" or "low").
+  if (config.llmReasoningEffort) body.reasoning_effort = config.llmReasoningEffort;
+  const data = await postJson(`${base}/chat/completions`, { authorization: `Bearer ${config.llmApiKey}` }, body, timeoutMs);
   return data.choices?.[0]?.message?.content || '';
+}
+
+// Lists the model IDs the provider offers (for the /ai-check page).
+export async function listModels(config) {
+  const base = config.llmBaseUrl || 'https://api.openai.com/v1';
+  const res = await fetch(`${base}/models`, {
+    headers: { authorization: `Bearer ${config.llmApiKey}` },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`models ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data = await res.json();
+  return (data.data || []).map((m) => String(m.id).replace(/^models\//, ''));
 }
 
 export function createBrain(config, log = console) {
@@ -175,8 +185,21 @@ export function createBrain(config, log = console) {
   }
   const useAi = Boolean(call && config.llmApiKey);
 
-  return {
+  const brain = {
     name: useAi ? provider : 'mock',
+    lastError: null,
+    // Direct AI call with its own time limit, used by /ai-check to see the real error.
+    async probe(ctx, timeoutMs) {
+      if (!useAi) return { ok: false, error: 'No AI configured (LLM_PROVIDER is mock or LLM_API_KEY is empty).' };
+      const started = Date.now();
+      try {
+        const raw = await call(config, systemPrompt(ctx), toMessages(ctx.history), timeoutMs);
+        const decision = parseDecision(raw);
+        return { ok: Boolean(decision), ms: Date.now() - started, decision, raw: decision ? undefined : String(raw).slice(0, 300) };
+      } catch (err) {
+        return { ok: false, ms: Date.now() - started, error: err.name === 'TimeoutError' ? `No answer within ${timeoutMs} ms` : err.message };
+      }
+    },
     async decide(ctx) {
       const fallback = mockDecide(ctx);
       if (!useAi) return fallback;
@@ -185,15 +208,18 @@ export function createBrain(config, log = console) {
         const raw = await call(config, systemPrompt(ctx), toMessages(ctx.history));
         const decision = parseDecision(raw);
         if (!decision) {
+          brain.lastError = 'unreadable answer';
           log.warn('[brain] Could not read AI answer, using fallback:', String(raw).slice(0, 120));
           return fallback;
         }
         decision.ms = Date.now() - started;
         return decision;
       } catch (err) {
+        brain.lastError = err.message;
         log.warn('[brain] AI call failed, using fallback:', err.message);
         return fallback;
       }
     },
   };
+  return brain;
 }

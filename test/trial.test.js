@@ -130,7 +130,37 @@ test('ai-check reports when the built-in lines were used', async () => {
   assert.equal((await fetch(`${b}/ai-check`)).status, 404);
   const r = await (await fetch(`${b}/ai-check?key=a`)).json();
   assert.equal(r.aiAnswered, false);
-  assert.equal(r.decision.action, 'connect');
-  assert.equal(r.decision.storyId, 'hi-01');
+  assert.match(r.error, /No AI configured/);
   await h.stop();
+});
+
+test('ai-check with a working OpenAI-compatible AI: answer, timing and model list', async () => {
+  const http = await import('node:http');
+  const fake = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      res.setHeader('content-type', 'application/json');
+      if (req.url.endsWith('/models')) return res.end(JSON.stringify({ data: [{ id: 'models/fast-lite-1' }, { id: 'big-pro' }] }));
+      const sent = JSON.parse(body);
+      assert.equal(sent.reasoning_effort, 'none');
+      return res.end(JSON.stringify({ choices: [{ message: { content: '```json\n{"reply":"सुनिए","action":"connect","storyId":"hi-01"}\n```' } }] }));
+    });
+  });
+  await new Promise((r) => fake.listen(0, r));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'humsafar-ai2-'));
+  fs.mkdirSync(path.join(tmp, 'data'));
+  fs.copyFileSync(new URL('../data/stories.json', import.meta.url), path.join(tmp, 'data', 'stories.json'));
+  const h = createServer(loadConfig({
+    ADMIN_KEY: 'a', DATA_DIR: path.join(tmp, 'data'), LLM_PROVIDER: 'openai', LLM_API_KEY: 'x', LLM_MODEL: 'm',
+    LLM_REASONING_EFFORT: 'none', LLM_BASE_URL: `http://127.0.0.1:${fake.address().port}`,
+  }), { log: { log() {}, warn() {}, error() {} } });
+  const b = `http://127.0.0.1:${await h.start(0)}`;
+  const r = await (await fetch(`${b}/ai-check?key=a`)).json();
+  assert.equal(r.aiAnswered, true);
+  assert.equal(r.fastEnoughForTrialCalls, true);
+  assert.equal(r.decision.storyId, 'hi-01');
+  assert.deepEqual(r.fasterModelsYouCanTry, ['fast-lite-1']);
+  await h.stop();
+  fake.close();
 });
