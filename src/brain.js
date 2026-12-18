@@ -95,7 +95,8 @@ ${stage === 'listening'
     ? `- If you don't yet understand what they're going through, action "ask" with ONE gentle question.
 - Once you understand (at the latest on turn 2), action "connect" with the best storyId. Prefer stories in the caller's language and avoid ones already played. Your reply is a one-sentence bridge, like "I'm connecting you to a voice from the Humsafar library."`
     : `- A story just finished. Read the caller's reply:
-  - wants another story -> "another" with a new storyId
+  - wants another story, OR shares a new difficulty -> "another" with a new storyId that fits it best.
+    If they shared something new, your reply first acknowledges it in a few words, then says you're connecting them.
   - wants to leave their own story for future callers -> "record"
   - wants to end the call -> "goodbye" with a warm one-sentence goodbye
   - otherwise -> "stay": respond briefly and offer: another story, leave their own story, or goodbye.`}

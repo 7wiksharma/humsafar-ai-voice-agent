@@ -124,7 +124,10 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
         return [say(decision.reply)];
       case 'connect':
       case 'another': {
-        const bridge = decision.action === action ? decision.reply : line(state.lang, action === 'connect' ? 'connect' : 'another');
+        // Keep the AI's own words whenever it was already heading to a story
+        // (e.g. it said "connect" right after a story, when the caller shared something new).
+        const aiWantedStory = decision.action === 'connect' || decision.action === 'another';
+        const bridge = aiWantedStory && decision.reply ? decision.reply : line(state.lang, action === 'connect' ? 'connect' : 'another');
         return [say(bridge), ...storyActions(decision.storyId)];
       }
       case 'record': {

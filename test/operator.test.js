@@ -100,3 +100,18 @@ test('when every story has been played, the operator says so', async () => {
   const last = op.handleDtmf('1');
   assert.match(last.at(-1).text, /every voice I have tonight/);
 });
+
+test('after a story, a new difficulty keeps the AI\'s own words and finds a fitting story', async () => {
+  let call = 0;
+  const ai = {
+    name: 'stub',
+    decide: async () => (++call === 1
+      ? { reply: 'Connecting you.', action: 'connect', storyId: 'hi-01' }
+      : { reply: 'Freezing in front of everyone stays with you. Here is a voice for that.', action: 'connect', storyId: 'en-04' }),
+  };
+  const { op } = setup({ brain: ai });
+  await op.handleUtterance('board exam mein kam marks aaye');
+  const a = await op.handleUtterance('I froze during my presentation and everyone saw it');
+  assert.equal(a[0].text, 'Freezing in front of everyone stays with you. Here is a voice for that.');
+  assert.deepEqual(op.state.played, ['hi-01', 'en-04']);
+});
