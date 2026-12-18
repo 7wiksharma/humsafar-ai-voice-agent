@@ -92,3 +92,15 @@ test('browser test page and API work with the key, and are hidden without it', a
   const c = await call({ session: 's1', digit: '0' });
   assert.equal(c.actions.at(-1).type, 'end');
 });
+
+test('admin key with + / = characters works even when + arrives as a space', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'humsafar-key-'));
+  fs.mkdirSync(path.join(tmp, 'data'));
+  fs.copyFileSync(new URL('../data/stories.json', import.meta.url), path.join(tmp, 'data', 'stories.json'));
+  const h = createServer(loadConfig({ ADMIN_KEY: 'ab+c/d=', DATA_DIR: path.join(tmp, 'data') }), { log: { log() {}, warn() {}, error() {} } });
+  const b = `http://127.0.0.1:${await h.start(0)}`;
+  assert.equal((await fetch(`${b}/try?key=ab+c/d=`)).status, 200, 'raw + in the address bar');
+  assert.equal((await fetch(`${b}/try?key=${encodeURIComponent('ab+c/d=')}`)).status, 200, 'encoded');
+  assert.equal((await fetch(`${b}/try?key=ab+c`)).status, 404);
+  await h.stop();
+});

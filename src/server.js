@@ -70,7 +70,9 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     return res.status(403).send('Forbidden');
   };
   const adminOnly = (req, res, next) => {
-    if (config.adminKey && req.query.key === config.adminKey) return next();
+    // In a URL, "+" turns into a space, so a key like "ab+cd" arrives as "ab cd".
+    const given = String(req.query.key || '').replace(/ /g, '+');
+    if (config.adminKey && given === config.adminKey) return next();
     return res.status(404).send('Not found');
   };
   const xml = (res, body) => res.type('text/xml').send(body);
