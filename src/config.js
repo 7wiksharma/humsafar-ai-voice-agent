@@ -29,6 +29,10 @@ export function loadConfig(env = process.env) {
     allowedOutbound: (env.ALLOWED_OUTBOUND_NUMBERS || '').split(',').map((s) => s.trim()).filter(Boolean),
     // Reject webhooks that are not signed by Twilio. Needs TWILIO_AUTH_TOKEN.
     validateSignature: bool(env.VALIDATE_TWILIO_SIGNATURE, Boolean(env.TWILIO_AUTH_TOKEN)),
+    // "enforce" = reject a bad signature, "warn" = log it and continue.
+    // Trial accounts fetch TwiML through a Twilio proxy whose signature may not match,
+    // so trial ("gather") mode only warns by default.
+    signatureMode: env.SIGNATURE_MODE || (env.VOICE_ENGINE === 'gather' ? 'warn' : 'enforce'),
     // WebSocket signature check: "warn" (log only), "enforce" (reject), or "off".
     wsSignature: env.WS_SIGNATURE || 'warn',
 

@@ -164,3 +164,12 @@ test('ai-check with a working OpenAI-compatible AI: answer, timing and model lis
   await h.stop();
   fake.close();
 });
+
+test('trial mode: GET webhooks and unsigned (proxied) requests still get TwiML', async () => {
+  const greet = await (await fetch(`${base}/voice?CallSid=CG1&From=%2B919000000002&To=%2B15550000000`)).text();
+  assert.match(greet, /<Gather/);
+  const turn = await (await fetch(`${base}/g/turn?lang=en&CallSid=CG1&SpeechResult=${encodeURIComponent('I lost my job')}`)).text();
+  assert.match(turn, /<Say/);
+  const unsigned = await fetch(`${base}/voice`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'CallSid=CG2&From=%2B919000000003' });
+  assert.equal(unsigned.status, 200);
+});

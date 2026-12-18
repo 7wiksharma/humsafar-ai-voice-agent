@@ -63,11 +63,19 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
   app.set('trust proxy', 1); // Render and ngrok sit in front of the app
   app.use(express.urlencoded({ extended: false }));
 
+  // Twilio may call webhooks with POST (fields in the body) or GET (fields in the URL).
+  const params = (req) => ({ ...req.query, ...(req.body || {}) });
   const twilioOnly = (req, res, next) => {
-    if (!config.validateSignature) return next();
+    const path = req.originalUrl.split('?')[0];
+    if (!config.validateSignature) {
+      log.log(`[twilio] ${req.method} ${path}`);
+      return next();
+    }
+    const sig = req.get('X-Twilio-Signature');
     const url = config.publicBaseUrl + req.originalUrl;
-    if (isValidSignature(config.twilioAuthToken, req.get('X-Twilio-Signature'), url, req.body || {})) return next();
-    log.warn(`[http] rejected unsigned request to ${req.originalUrl}`);
+    const ok = isValidSignature(config.twilioAuthToken, sig, url, req.method === 'POST' ? req.body || {} : {});
+    log.log(`[twilio] ${req.method} ${path} signature=${ok ? 'ok' : sig ? 'mismatch' : 'missing'}`);
+    if (ok || config.signatureMode !== 'enforce') return next();
     return res.status(403).send('Forbidden');
   };
   // In a URL, "+" turns into a space, so a key like "ab+cd" arrives as "ab cd".
@@ -106,10 +114,11 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     });
   });
 
-  app.post('/voice', twilioOnly, (req, res) => {
+  app.all('/voice', twilioOnly, (req, res) => {
     refreshAudio(stories, config.audioDir);
+    const p = params(req);
     // For calls Humsafar places itself (/call-me), count the person being called.
-    const person = req.body.Direction === 'outbound-api' ? req.body.To : req.body.From;
+    const person = p.Direction === 'outbound-api' ? p.To : p.From;
     if (overDailyLimit(person || 'unknown')) return xml(res, limitTwiml());
     if (config.voiceEngine === 'gather') return xml(res, trialGreetingTwiml(config));
     return xml(res, connectTwiml(config, GREETING.en));
@@ -120,13 +129,14 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
   const TRIAL_HINDI_START = 'बताइए, आज रात आपके मन में क्या है?';
   const TRIAL_STILL_HERE = { en: 'I\'m still here. Take your time, and tell me when you\'re ready.', hi: 'मैं यहीं हूँ। आराम से, जब तैयार हों तब बताइए।' };
 
-  app.post('/g/turn', twilioOnly, async (req, res) => {
-    const callSid = req.body.CallSid || 'unknown';
+  app.all('/g/turn', twilioOnly, async (req, res) => {
+    const p = params(req);
+    const callSid = p.CallSid || 'unknown';
     const session = sessions.get(callSid);
     const op = session.operator;
     const heardLang = req.query.lang === 'hi' ? 'hi' : 'en';
-    const digit = String(req.body.Digits || '').trim();
-    const speech = String(req.body.SpeechResult || '').trim();
+    const digit = String(p.Digits || '').trim();
+    const speech = String(p.SpeechResult || '').trim();
 
     // First answer to the greeting: 1 = Hindi.
     if (digit === '1' && op.state.history.length === 0) {
@@ -195,8 +205,9 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     }
   });
 
-  app.post('/connect-action', twilioOnly, (req, res) => {
+  app.all('/connect-action', twilioOnly, (req, res) => {
     let handoff = {};
+    req.body = params(req);
     try {
       handoff = JSON.parse(req.body.HandoffData || '{}');
     } catch {
@@ -209,11 +220,12 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     return xml(res, hangupTwiml());
   });
 
-  app.post('/record-done', twilioOnly, (req, res) => {
+  app.all('/record-done', twilioOnly, (req, res) => {
     xml(res, recordDoneTwiml(req.query.lang === 'hi' ? 'hi' : 'en'));
   });
 
-  app.post('/recording-status', twilioOnly, (req, res) => {
+  app.all('/recording-status', twilioOnly, (req, res) => {
+    req.body = params(req);
     if (req.body.RecordingStatus === 'completed' || req.body.RecordingUrl) {
       store.addContribution({
         recordingSid: req.body.RecordingSid,
