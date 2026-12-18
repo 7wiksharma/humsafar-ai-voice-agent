@@ -1,0 +1,168 @@
+// /try: talk to the Humsafar operator from a phone browser, no Twilio needed.
+// Uses the browser's own speech recognition and voices (works best in Chrome on Android).
+// The real phone line uses Twilio's voices; this page is for testing the conversation.
+import { GREETING } from './operator.js';
+
+export function tryPage(key) {
+  const k = JSON.stringify(String(key || ''));
+  const greeting = JSON.stringify(GREETING.en);
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Humsafar · test the line</title>
+<style>
+  :root { --bg:#14110f; --panel:#1f1a16; --ink:#f3e9dc; --dim:#a8998a; --brass:#d4a64a; --caller:#2b3a35; --op:#3a2c22; --alert:#b4452f; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.5 Georgia, serif; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+  header { padding:16px 18px 10px; display:flex; align-items:baseline; gap:10px; border-bottom:1px solid #3a322b; }
+  h1 { margin:0; font-size:24px; color:var(--brass); letter-spacing:.03em; }
+  header small { color:var(--dim); font-style:italic; }
+  .lang { margin-left:auto; display:flex; border:1px solid #4a4038; border-radius:20px; overflow:hidden; font:14px system-ui, sans-serif; }
+  .lang button { background:none; color:var(--dim); border:0; padding:6px 12px; }
+  .lang button.on { background:var(--brass); color:#1a1510; font-weight:600; }
+  #feed { flex:1; min-height:0; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:85%; padding:10px 14px; border-radius:14px; }
+  .caller { align-self:flex-end; background:var(--caller); border-bottom-right-radius:4px; }
+  .operator { align-self:flex-start; background:var(--op); border-bottom-left-radius:4px; }
+  .who { font:11px system-ui, sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin-bottom:4px; }
+  .story { align-self:center; text-align:center; border:1px solid var(--brass); border-radius:10px; padding:12px 18px; background:var(--panel); }
+  .story b { color:var(--brass); }
+  .note { align-self:center; color:var(--dim); font:13px system-ui, sans-serif; text-align:center; }
+  .safety { background:var(--alert); border-radius:10px; padding:10px 14px; font:15px system-ui, sans-serif; }
+  footer { padding:12px 14px calc(14px + env(safe-area-inset-bottom)); border-top:1px solid #3a322b; background:var(--panel); }
+  #keys { display:none; gap:8px; margin-bottom:10px; }
+  #keys button { flex:1; background:#2a231d; color:var(--ink); border:1px solid #4a4038; border-radius:10px; padding:10px 4px; font:14px system-ui, sans-serif; }
+  .row { display:flex; gap:10px; align-items:center; }
+  #mic { width:64px; height:64px; border-radius:50%; border:0; background:var(--brass); color:#1a1510; font-size:26px; flex:none; }
+  #mic.listening { background:var(--alert); color:#fff; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(180,69,47,.6);} 50% { box-shadow:0 0 0 12px rgba(180,69,47,0);} }
+  #text { flex:1; background:#2a231d; color:var(--ink); border:1px solid #4a4038; border-radius:22px; padding:12px 16px; font:16px system-ui, sans-serif; }
+  #start { width:100%; padding:16px; border:0; border-radius:14px; background:var(--brass); color:#1a1510; font:600 18px system-ui, sans-serif; }
+  #status { color:var(--dim); font:13px system-ui, sans-serif; margin-top:8px; text-align:center; min-height:18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Humsafar</h1><small>test line</small>
+  <div class="lang"><button data-l="hi">हिंदी</button><button data-l="en" class="on">English</button></div>
+</header>
+<div id="feed"><p class="note">This page talks to the same operator as the phone line, using your phone's voice and microphone. Tap “Call Humsafar” to begin.</p></div>
+<footer>
+  <div id="call"><button id="start">📞 Call Humsafar</button></div>
+  <div id="talk" style="display:none">
+    <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="0">0 · goodbye</button></div>
+    <div class="row"><button id="mic" aria-label="Speak">🎙</button><input id="text" placeholder="…or type here" enterkeyhint="send"></div>
+  </div>
+  <div id="status"></div>
+</footer>
+<script>
+const KEY = ${k};
+const GREETING = ${greeting};
+const session = Math.random().toString(36).slice(2);
+let lang = 'en', busy = false, ended = false;
+const feed = document.getElementById('feed'), statusEl = document.getElementById('status');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const add = (html) => { feed.insertAdjacentHTML('beforeend', html); feed.scrollTop = feed.scrollHeight; };
+const status = (t) => { statusEl.textContent = t || ''; };
+
+document.querySelectorAll('.lang button').forEach((b) => b.onclick = () => {
+  lang = b.dataset.l;
+  document.querySelectorAll('.lang button').forEach((x) => x.classList.toggle('on', x === b));
+});
+
+// ---- speaking ----
+function pickVoice(l) {
+  const want = l === 'hi' ? ['hi-IN'] : ['en-IN', 'en-GB', 'en-US'];
+  const voices = speechSynthesis.getVoices();
+  for (const w of want) { const v = voices.find((x) => x.lang.replace('_','-') === w); if (v) return v; }
+  return voices.find((x) => x.lang.startsWith(l)) || null;
+}
+function speak(text, l) {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) return resolve();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = pickVoice(l); if (v) u.voice = v;
+    u.lang = l === 'hi' ? 'hi-IN' : 'en-IN';
+    u.rate = 0.95;
+    u.onend = u.onerror = () => resolve();
+    speechSynthesis.speak(u);
+  });
+}
+function playAudio(url) {
+  return new Promise((resolve) => { const a = new Audio(url); a.onended = a.onerror = () => resolve(); a.play().catch(() => resolve()); });
+}
+const isHindiText = (t) => /[\\u0900-\\u097F]/.test(t);
+
+// ---- listening ----
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function listen() {
+  if (!SR || ended) { status(SR ? '' : 'Voice input is not supported in this browser. Type instead, or use Chrome.'); return; }
+  rec = new SR();
+  rec.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+  rec.interimResults = false; rec.maxAlternatives = 1;
+  const mic = document.getElementById('mic');
+  mic.classList.add('listening'); status('Listening… speak now');
+  let got = false;
+  rec.onresult = (e) => { got = true; send({ text: e.results[0][0].transcript }); };
+  rec.onerror = () => {};
+  rec.onend = () => { mic.classList.remove('listening'); if (!got) status('Tap 🎙 to speak'); };
+  try { rec.start(); } catch { mic.classList.remove('listening'); }
+}
+
+// ---- talking to the operator ----
+async function send(body) {
+  if (busy || ended) return;
+  busy = true; status('…');
+  if (body.text) add('<div class="msg caller"><div class="who">You</div>' + esc(body.text) + '</div>');
+  if (body.digit) add('<div class="note">pressed ' + esc(body.digit) + '</div>');
+  let data;
+  try {
+    const r = await fetch('/api/try?key=' + encodeURIComponent(KEY), { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ session, lang, ...body }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    data = await r.json();
+  } catch (e) { status('Could not reach the line (' + e.message + '). The server may be waking up, try again in a minute.'); busy = false; return; }
+  status('');
+  for (const a of data.actions) {
+    if (a.type === 'say' && a.storyId) {
+      add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">no recording yet · read by the phone voice</div></div>');
+      await speak(a.text, a.lang);
+    } else if (a.type === 'say') {
+      add('<div class="msg operator"><div class="who">Operator</div>' + esc(a.text) + '</div>');
+      await speak(a.text, isHindiText(a.text) ? 'hi' : (a.lang || data.lang));
+    } else if (a.type === 'play') {
+      add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">recording</div></div>');
+      await playAudio(a.url);
+    } else if (a.type === 'end') {
+      ended = true;
+      add('<div class="note">' + (a.handoff.action === 'record' ? '— on a real call, recording would start here —' : '— call ended —') + '</div>');
+    }
+  }
+  if (data.stage === 'safety') add('<div class="safety">Safety mode: stories paused, helpline given.</div>');
+  document.getElementById('keys').style.display = data.stage === 'after_story' && !ended ? 'flex' : 'none';
+  feed.scrollTop = feed.scrollHeight;
+  busy = false;
+  if (ended) { document.getElementById('talk').style.display = 'none'; document.getElementById('call').style.display = ''; document.getElementById('start').textContent = '📞 Call again'; }
+  else listen();
+}
+
+document.getElementById('start').onclick = async () => {
+  if (ended) location.reload();
+  document.getElementById('call').style.display = 'none';
+  document.getElementById('talk').style.display = '';
+  speechSynthesis?.getVoices();
+  add('<div class="msg operator"><div class="who">Operator</div>' + esc(GREETING) + '</div>');
+  await speak(GREETING, 'en');
+  listen();
+};
+document.getElementById('mic').onclick = () => { speechSynthesis?.cancel(); if (rec) try { rec.abort(); } catch {} listen(); };
+document.getElementById('keys').onclick = (e) => { const d = e.target.dataset?.d; if (d) { if (rec) try { rec.abort(); } catch {} send({ digit: d }); } };
+document.getElementById('text').onkeydown = (e) => {
+  if (e.key === 'Enter' && e.target.value.trim()) { if (rec) try { rec.abort(); } catch {} const t = e.target.value.trim(); e.target.value = ''; send({ text: t }); }
+};
+</script>
+</body>
+</html>`;
+}

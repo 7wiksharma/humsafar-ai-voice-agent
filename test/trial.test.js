@@ -1,0 +1,94 @@
+// Trial mode (<Gather> turns) and the browser test page.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from '../src/server.js';
+import { loadConfig } from '../src/config.js';
+import { computeSignature } from '../src/signature.js';
+
+const TOKEN = 'trial-token';
+let humsafar; let base; let config;
+
+before(async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'humsafar-trial-'));
+  fs.mkdirSync(path.join(tmp, 'data'));
+  fs.mkdirSync(path.join(tmp, 'audio'));
+  fs.copyFileSync(new URL('../data/stories.json', import.meta.url), path.join(tmp, 'data', 'stories.json'));
+  config = loadConfig({
+    RENDER_EXTERNAL_URL: 'https://humsafar.onrender.com',
+    VOICE_ENGINE: 'gather',
+    TWILIO_AUTH_TOKEN: TOKEN,
+    DATA_DIR: path.join(tmp, 'data'),
+    AUDIO_DIR: path.join(tmp, 'audio'),
+    ADMIN_KEY: 'k',
+  });
+  humsafar = createServer(config, { log: { log() {}, warn() {}, error() {} } });
+  base = `http://127.0.0.1:${await humsafar.start(0)}`;
+});
+after(() => humsafar.stop());
+
+async function post(p, params) {
+  const sig = computeSignature(TOKEN, config.publicBaseUrl + p, params);
+  const r = await fetch(base + p, { method: 'POST', headers: { 'x-twilio-signature': sig, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
+  return r.text();
+}
+
+test('Render URL is picked up automatically', () => {
+  assert.equal(config.publicBaseUrl, 'https://humsafar.onrender.com');
+});
+
+test('trial call: greeting gathers speech, Hindi on keypad 1, then a story, then keypad options', async () => {
+  const greet = await post('/voice', { CallSid: 'CT1', From: '+919000000001' });
+  assert.match(greet, /<Gather input="dtmf speech"/);
+  assert.match(greet, /action="https:\/\/humsafar\.onrender\.com\/g\/turn\?lang=en"/);
+  assert.doesNotMatch(greet, /ConversationRelay/);
+
+  const hindi = await post('/g/turn?lang=en', { CallSid: 'CT1', Digits: '1' });
+  assert.match(hindi, /language="hi-IN"/);
+  assert.match(hindi, /lang=hi"/);
+
+  const ask = await post('/g/turn?lang=hi', { CallSid: 'CT1', SpeechResult: 'बोर्ड परीक्षा में बहुत कम नंबर आए' });
+  assert.match(ask, /<Say language="hi-IN"/);
+  assert.match(ask, /<Gather/);
+
+  const story = await post('/g/turn?lang=hi', { CallSid: 'CT1', SpeechResult: 'सब कज़िन से तुलना करते हैं' });
+  assert.match(story, /Barahvi ka result/, 'reads the matching story (no recording yet)');
+  assert.match(story, /<Gather/);
+
+  const rec = await post('/g/turn?lang=hi', { CallSid: 'CT1', Digits: '2' });
+  assert.match(rec, /<Record /);
+});
+
+test('trial call: silence re-prompts, then ends politely', async () => {
+  const one = await post('/g/turn?lang=en', { CallSid: 'CT2', SpeechResult: '' });
+  assert.match(one, /still here/);
+  await post('/g/turn?lang=en', { CallSid: 'CT2', SpeechResult: '' });
+  const three = await post('/g/turn?lang=en', { CallSid: 'CT2', SpeechResult: '' });
+  assert.match(three, /<Hangup\/>/);
+});
+
+test('trial call: crisis words get the helpline and no story', async () => {
+  const r = await post('/g/turn?lang=en', { CallSid: 'CT3', SpeechResult: 'I want to end my life' });
+  assert.match(r, /one four four one six/);
+  const again = await post('/g/turn?lang=en', { CallSid: 'CT3', Digits: '1' });
+  assert.doesNotMatch(again, /<Play>|Eight months/);
+});
+
+test('browser test page and API work with the key, and are hidden without it', async () => {
+  assert.equal((await fetch(`${base}/try`)).status, 404);
+  const page = await (await fetch(`${base}/try?key=k`)).text();
+  assert.match(page, /Call Humsafar/);
+
+  const call = (body) => fetch(`${base}/api/try?key=k`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  const a = await call({ session: 's1', lang: 'en', text: 'I froze in my presentation' });
+  assert.equal(a.stage, 'listening');
+  const b = await call({ session: 's1', lang: 'en', text: 'my manager had to finish it' });
+  assert.equal(b.stage, 'after_story');
+  const story = b.actions.find((x) => x.storyId);
+  assert.equal(story.storyId, 'en-04');
+  assert.equal(story.title, 'Froze during a presentation');
+  const c = await call({ session: 's1', digit: '0' });
+  assert.equal(c.actions.at(-1).type, 'end');
+});

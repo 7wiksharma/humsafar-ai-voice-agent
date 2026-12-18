@@ -4,18 +4,51 @@ Har step ek baar mein ek. Koi step atke toh wahin ruk jao, aage mat badho.
 
 ## 1. Apne laptop par code chalao (aaj hi, free)
 
-1. **Node.js install karo:** [nodejs.org](https://nodejs.org) se **LTS** version download karke install karo.
+1. **Node.js install karo:** [nodejs.org](https://nodejs.org) se **LTS** version (22.9 ya naya) download karke install karo.
 2. **Code laao:** VS Code kholo, Terminal mein yeh chalao:
    ```
    git clone https://github.com/7wiksharma/humsafar-ai-voice-agent
    cd humsafar-ai-voice-agent
    npm install
    ```
-3. **Tests chalao:** `npm test`. Aakhir mein `# pass 26` aur `# fail 0` dikhna chahiye.
+3. **Tests chalao:** `npm test`. Aakhir mein `# pass 31` aur `# fail 0` dikhna chahiye.
 4. **Operator se baat karo, typing se:** `npm run chat`
    - Likho jaise caller bolta hai, jaise *"board exam mein marks kam aaye"* ya *"I got laid off"*.
    - `/1` = ek aur kahani, `/2` = apni kahani record karna, `/0` = alvida, `/quit` = band.
    - Isme Twilio ka koi kharcha nahi lagta.
+
+## 1.5 Internet par live karo (Render, free) aur phone se test karo
+
+1. Yeh link kholo: https://render.com/deploy?repo=https://github.com/7wiksharma/humsafar-ai-voice-agent
+2. **GitHub se sign in** karo. Render ka free plan card nahi maangta.
+3. Service ka naam `humsafar` rehne do, **Apply** / **Deploy** dabao. 2–3 minute mein build hoga.
+4. Render dashboard → humsafar → **Environment** tab → `ADMIN_KEY` ki value copy karo. Yeh tumhara password jaisa hai, kisi ko mat dena.
+5. Upar tumhara address dikhega, jaise `https://humsafar-xxxx.onrender.com`.
+6. **Phone ke Chrome mein kholo:** `https://humsafar-xxxx.onrender.com/try?key=<ADMIN_KEY>`
+   - Microphone ki permission do, **Call Humsafar** dabao, aur Hindi ya English mein bolo.
+   - Hindi bolne se pehle upar **हिंदी** button chuno.
+
+**Free plan 15 minute khali rehne par so jaata hai.** Pehli baar kholne par lagbhag ek minute lag sakta hai. Page na khule toh ek minute ruk kar dobara kholo.
+
+Code mein badlaav push karoge toh Render apne aap naya version chala dega.
+
+## 1.6 Trial account se asli phone call (abhi, bina $25 ke)
+
+Trial account mein ConversationRelay nahi chalta, isliye Render par `VOICE_ENGINE=gather` rakha hai. Isme har baat ek-ek turn mein chalti hai, thodi slow, par asli phone call hai.
+
+1. Render → Environment → `TWILIO_AUTH_TOKEN` mein Twilio ka Auth Token daalo (Console → Account Info). Save karo.
+2. Twilio Console → **Communications → Voice → Overview → Try out Voice** kholo. Wahan trial number dikhega.
+3. **Inbound** chuno, **From** mein apna verified number, test type mein **Custom**, aur webhook URL mein `https://humsafar-xxxx.onrender.com/voice` daalo. Save karo.
+4. Call se pehle browser mein `https://humsafar-xxxx.onrender.com/health` khol lo, taaki server jag jaaye. Twilio sirf 5 second wait karta hai.
+5. Apne verified phone se trial number par call karo. Pehle Twilio ka trial message aayega, koi bhi button dabao. Phir Humsafar bolega: **1 dabao Hindi ke liye**, ya English mein bolna shuru karo.
+
+Dhyan rakhna:
+- Trial number shayad US ka hoga. India se US call ka kharcha tumhare mobile plan par lagega, ISD pack chahiye ho sakta hai.
+- Trial mein apni kahani record karne wala step nahi chalega. Twilio khud bata dega ki Record trial mein available nahi hai.
+- Trial mein kul 75 minute milte hain, aur ek call max 10 minute ki.
+- Agar "Custom" option na mile ya call na jude, toh `/try` page se testing karte raho. Code aane ke baad asli version chalega.
+
+**$25 code aane ke baad:** upgrade karo, US number kharido, Render mein `VOICE_ENGINE=relay` kar do, aur number ka webhook `https://humsafar-xxxx.onrender.com/voice` par set karo. Bas.
 
 ## 2. AI ko asli banao (optional, par demo ke liye achha)
 

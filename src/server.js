@@ -21,13 +21,22 @@ import { createStore, maskNumber } from './store.js';
 import { handleRelayConnection } from './relay.js';
 import { isValidSignature } from './signature.js';
 import { GREETING } from './operator.js';
-import { connectTwiml, recordTwiml, recordDoneTwiml, hangupTwiml, limitTwiml } from './twiml.js';
+import {
+  connectTwiml, recordTwiml, recordDoneTwiml, hangupTwiml, limitTwiml,
+  trialGreetingTwiml, trialPromptTwiml, trialActionsTwiml,
+} from './twiml.js';
 import { livePage } from './live.js';
+import { tryPage } from './try.js';
+import { createSessions } from './sessions.js';
 
 export function createServer(config = loadConfig(), { brain, log = console } = {}) {
   const stories = loadStories(config.dataDir, config.audioDir);
   const store = createStore(config.dataDir);
+  const injectedBrain = Boolean(brain);
   brain = brain || createBrain(config, log);
+  // Trial calls and the browser test page wait on each answer, and Twilio only waits
+  // 5 seconds for one, so give the AI less time there before falling back.
+  const fastBrain = injectedBrain || brain.name === 'mock' ? brain : createBrain({ ...config, llmTimeoutMs: Math.min(config.llmTimeoutMs, 3500) }, log);
   const audioUrl = (file) => `${config.publicBaseUrl}/audio/${encodeURIComponent(file)}`;
 
   // ---- live event feed (for /live) ----
@@ -82,7 +91,65 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     // For calls Humsafar places itself (/call-me), count the person being called.
     const person = req.body.Direction === 'outbound-api' ? req.body.To : req.body.From;
     if (overDailyLimit(person || 'unknown')) return xml(res, limitTwiml());
+    if (config.voiceEngine === 'gather') return xml(res, trialGreetingTwiml(config));
     return xml(res, connectTwiml(config, GREETING.en));
+  });
+
+  // ---- Trial mode: each caller turn is one webhook (see twiml.js) ----
+  const sessions = createSessions({ brain: fastBrain, stories, audioUrl, onEvent });
+  const TRIAL_HINDI_START = 'बताइए, आज रात आपके मन में क्या है?';
+  const TRIAL_STILL_HERE = { en: 'I\'m still here. Take your time, and tell me when you\'re ready.', hi: 'मैं यहीं हूँ। आराम से, जब तैयार हों तब बताइए।' };
+
+  app.post('/g/turn', twilioOnly, async (req, res) => {
+    const callSid = req.body.CallSid || 'unknown';
+    const session = sessions.get(callSid);
+    const op = session.operator;
+    const heardLang = req.query.lang === 'hi' ? 'hi' : 'en';
+    const digit = String(req.body.Digits || '').trim();
+    const speech = String(req.body.SpeechResult || '').trim();
+
+    // First answer to the greeting: 1 = Hindi.
+    if (digit === '1' && op.state.history.length === 0) {
+      op.state.lang = 'hi';
+      return xml(res, trialPromptTwiml(config, TRIAL_HINDI_START, 'hi'));
+    }
+
+    let actions = [];
+    if (digit) actions = op.handleDtmf(digit);
+    else if (speech) actions = await op.handleUtterance(speech, heardLang);
+
+    if (actions.length === 0) {
+      session.empties += 1;
+      if (session.empties >= 3) {
+        sessions.end(callSid);
+        return xml(res, trialActionsTwiml(config, [{ type: 'end', handoff: { action: 'goodbye' } }], op.state.lang));
+      }
+      return xml(res, trialPromptTwiml(config, TRIAL_STILL_HERE[op.state.lang], op.state.lang));
+    }
+    session.empties = 0;
+    if (actions.some((a) => a.type === 'end')) sessions.end(callSid);
+    return xml(res, trialActionsTwiml(config, actions, op.state.lang));
+  });
+
+  // ---- Browser test page: talk to the operator from a phone's Chrome, no Twilio ----
+  const trySessions = createSessions({ brain: fastBrain, stories, audioUrl, onEvent });
+  app.get('/try', adminOnly, (req, res) => res.type('html').send(tryPage(req.query.key)));
+  app.post('/api/try', adminOnly, express.json({ limit: '10kb' }), async (req, res) => {
+    const id = `web-${String(req.body?.session || 'x').slice(0, 40)}`;
+    const session = trySessions.get(id);
+    const op = session.operator;
+    if (req.body?.lang === 'hi' || req.body?.lang === 'en') op.state.lang = req.body.lang;
+    const text = String(req.body?.text || '').slice(0, 1000);
+    const digit = String(req.body?.digit || '');
+    refreshAudio(stories, config.audioDir);
+    const actions = digit ? op.handleDtmf(digit) : await op.handleUtterance(text, req.body?.lang || '');
+    if (actions.some((a) => a.type === 'end')) trySessions.end(id);
+    const titles = Object.fromEntries(stories.map((st) => [st.id, st.title]));
+    res.json({
+      stage: op.state.stage,
+      lang: op.state.lang,
+      actions: actions.map((a) => (a.storyId ? { ...a, title: titles[a.storyId] } : a)),
+    });
   });
 
   // Test calls without dialling the US: Humsafar rings your own phone.
@@ -201,6 +268,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`  Twilio voice webhook: ${config.publicBaseUrl}/voice`);
   console.log(`  AI brain: ${createBrain(config, { warn() {} }).name} | language: ${config.languageMode}`);
   console.log(`  Stories: ${humsafar.stories.length} (${ready} with recordings)`);
-  if (config.adminKey) console.log(`  Live page: ${config.publicBaseUrl}/live?key=${config.adminKey}`);
+  console.log(`  Phone mode: ${config.voiceEngine === 'gather' ? 'gather (Twilio trial)' : 'ConversationRelay'}`);
+  if (config.adminKey) {
+    console.log(`  Live page: ${config.publicBaseUrl}/live?key=${config.adminKey}`);
+    console.log(`  Browser test: ${config.publicBaseUrl}/try?key=${config.adminKey}`);
+  }
   if (!config.validateSignature) console.log('  WARNING: Twilio signature check is OFF (set TWILIO_AUTH_TOKEN).');
 }

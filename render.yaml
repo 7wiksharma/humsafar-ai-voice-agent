@@ -1,0 +1,27 @@
+# One-click deploy on Render (free plan). See CHALAO.md, section "Deploy".
+services:
+  - type: web
+    name: humsafar
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # Twilio trial accounts can't use ConversationRelay yet: use <Gather> turns.
+      # After upgrading with the promo code, change this to "relay".
+      - key: VOICE_ENGINE
+        value: gather
+      - key: LLM_PROVIDER
+        value: mock
+      - key: LANGUAGE_MODE
+        value: multi
+      # Secret for /try and /live. Render makes a random one; see it in the Environment tab.
+      - key: ADMIN_KEY
+        generateValue: true
+      # Fill these in the Render dashboard (never in this file):
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: LLM_API_KEY
+        sync: false

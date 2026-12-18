@@ -12,7 +12,8 @@ function int(value, fallback) {
 }
 
 export function loadConfig(env = process.env) {
-  const publicBaseUrl = (env.PUBLIC_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
+  // Render sets RENDER_EXTERNAL_URL automatically, so PUBLIC_BASE_URL is optional there.
+  const publicBaseUrl = (env.PUBLIC_BASE_URL || env.RENDER_EXTERNAL_URL || 'http://localhost:8080').replace(/\/+$/, '');
   return {
     port: int(env.PORT, 8080),
     // The public https:// address of this server (for example your ngrok or Render URL).
@@ -30,6 +31,14 @@ export function loadConfig(env = process.env) {
     validateSignature: bool(env.VALIDATE_TWILIO_SIGNATURE, Boolean(env.TWILIO_AUTH_TOKEN)),
     // WebSocket signature check: "warn" (log only), "enforce" (reject), or "off".
     wsSignature: env.WS_SIGNATURE || 'warn',
+
+    // How phone calls run:
+    //   "relay"  = ConversationRelay (the real thing; needs an upgraded Twilio account)
+    //   "gather" = <Gather> speech turns (works on a Twilio TRIAL account, for testing)
+    voiceEngine: env.VOICE_ENGINE === 'gather' ? 'gather' : 'relay',
+    // Voices for trial mode (<Say>). Empty = Twilio's default voice for the language.
+    trialVoiceHi: env.TRIAL_VOICE_HI ?? 'Polly.Aditi',
+    trialVoiceEn: env.TRIAL_VOICE_EN ?? 'Polly.Aditi',
 
     // Language set-up for ConversationRelay:
     //   "multi" = Deepgram detects Hindi or English per sentence, ElevenLabs speaks it back.

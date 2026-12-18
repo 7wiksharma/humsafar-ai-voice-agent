@@ -51,12 +51,14 @@ Until a story's recording is added, the operator reads its text in the AI voice,
 
 ## Run it
 
-Needs Node.js 20.6 or newer.
+Needs Node.js 22.9 or newer.
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/7wiksharma/humsafar-ai-voice-agent)
 
 ```bash
 npm install
 cp .env.example .env      # then fill in the values
-npm test                  # 26 automated tests, no Twilio needed
+npm test                  # 31 automated tests, no Twilio needed
 npm run chat              # talk to the operator by typing, no cost
 npm start                 # the real server
 ```
@@ -69,6 +71,19 @@ To take real calls:
 
 Add recordings with `npm run audio -- <folder>` (needs ffmpeg). Files must start with the story id, for example `hi-01-results.m4a`.
 
+### Two phone modes
+
+| `VOICE_ENGINE` | How it works | Needs |
+| --- | --- | --- |
+| `relay` (the submission) | ConversationRelay: streaming speech, interruptions, ElevenLabs voices, `play` for recordings | Upgraded Twilio account |
+| `gather` (testing) | One webhook per turn with `<Gather input="speech dtmf">`, `<Say>` and `<Play>`; keypad 1 switches to Hindi | Works on a Twilio trial account |
+
+Both run the same operator, safety check and story matching.
+
+### Test from a phone browser, no Twilio
+
+Open `/try?key=<ADMIN_KEY>` in Chrome on a phone, tap **Call Humsafar** and talk. It uses the browser's speech recognition and voices, and the same operator as the phone line.
+
 ### Settings
 
 | Variable | What it does |
@@ -80,7 +95,8 @@ Add recordings with `npm run audio -- <folder>` (needs ffmpeg). Files must start
 | `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL` | AI provider settings |
 | `LLM_TIMEOUT_MS` | If the AI is slower than this, the operator uses built-in lines |
 | `MAX_CALLS_PER_NUMBER_PER_DAY` | Cost guard |
-| `ADMIN_KEY` | Opens `/live` (live call transcript) and `/contributions` |
+| `VOICE_ENGINE` | `relay` or `gather` (see above) |
+| `ADMIN_KEY` | Opens `/try` (browser test), `/live` (live call transcript) and `/contributions` |
 
 ## Project layout
 
@@ -93,6 +109,8 @@ src/safety.js     crisis check and helpline lines (English + Hindi)
 src/matcher.js    keyword story matching (fallback and offline mode)
 src/twiml.js      TwiML for connect, record and hangup
 src/live.js       /live switchboard page for the demo
+src/try.js        /try browser test page
+src/sessions.js   per-call state for gather mode and /try
 data/stories.json the story library
 scripts/chat.js   typing simulator
 test/             unit and end-to-end tests

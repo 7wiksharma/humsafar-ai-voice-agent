@@ -68,6 +68,56 @@ export function recordTwiml(config, lang) {
   ].join('\n'));
 }
 
+// ---------- Trial mode: one HTTP request per turn, using <Gather> ----------
+// Twilio trial accounts can't use ConversationRelay, but they can use <Say>, <Play>
+// and <Gather input="speech">. The same operator runs behind it.
+
+const GATHER_LANG = { en: 'en-IN', hi: 'hi-IN' };
+
+function trialSay(config, text, lang) {
+  const voice = lang === 'hi' ? config.trialVoiceHi : config.trialVoiceEn;
+  const v = voice ? ` voice="${xmlEscape(voice)}"` : '';
+  return `  <Say language="${GATHER_LANG[lang] || 'en-IN'}"${v}>${xmlEscape(text)}</Say>`;
+}
+
+function gatherTag(config, lang, inner = '') {
+  return `  <Gather input="dtmf speech" numDigits="1" language="${GATHER_LANG[lang] || 'en-IN'}" ` +
+    `speechTimeout="auto" timeout="7" actionOnEmptyResult="true" ` +
+    `action="${xmlEscape(config.publicBaseUrl)}/g/turn?lang=${lang}">${inner ? `\n  ${inner}\n  ` : ''}</Gather>`;
+}
+
+export const TRIAL_GREETING = 'Humsafar line, namaste. I\'m the night operator, and I\'m an AI. ' +
+  'Hindi mein baat karne ke liye, ek dabaiye. Or in English, just tell me what\'s on your mind tonight.';
+
+export function trialGreetingTwiml(config) {
+  return wrap(gatherTag(config, 'en', trialSay(config, TRIAL_GREETING, 'en')));
+}
+
+export function trialPromptTwiml(config, text, lang) {
+  return wrap(gatherTag(config, lang, trialSay(config, text, lang)));
+}
+
+// Turn the operator's actions into TwiML, then listen again unless the call ended.
+export function trialActionsTwiml(config, actions, lang) {
+  const parts = [];
+  let ended = null;
+  for (const a of actions) {
+    if (a.type === 'say') parts.push(trialSay(config, a.text, a.lang || lang));
+    else if (a.type === 'play') parts.push(`  <Play>${xmlEscape(a.url)}</Play>`);
+    else if (a.type === 'end') ended = a.handoff;
+  }
+  if (ended?.action === 'record') {
+    // Same recording step as the full version. (Trial accounts announce that <Record> isn't available yet.)
+    const rec = recordTwiml(config, ended.lang === 'hi' ? 'hi' : 'en').replace(/^[\s\S]*<Response>\n|\n<\/Response>$/g, '');
+    parts.push(rec);
+  } else if (ended) {
+    parts.push('  <Hangup/>');
+  } else {
+    parts.push(gatherTag(config, lang));
+  }
+  return wrap(parts.join('\n'));
+}
+
 export function recordDoneTwiml(lang) {
   return wrap([sayTag(RECORD_THANKS[lang] || RECORD_THANKS.en, lang), '  <Hangup/>'].join('\n'));
 }
