@@ -1,6 +1,9 @@
 // End-to-end: starts the real server and talks to it the way Twilio does.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -132,4 +135,35 @@ test('call-me only rings allowed numbers and needs the admin key', async () => {
   assert.equal((await fetch(`${base}/call-me?key=wrong&to=%2B911234567890`, { method: 'POST' })).status, 404);
   const res = await fetch(`${base}/call-me?key=admin&to=%2B911234567890`, { method: 'POST' });
   assert.equal(res.status, 400);
+});
+
+test('private responses prevent caching and referrer leaks', async () => {
+  for (const route of ['/live', '/try', '/contributions']) {
+    const res = await fetch(`${base}${route}?key=admin`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+    await res.text();
+  }
+});
+
+test('server startup keeps credentials out of logs', { timeout: 10000 }, async (t) => {
+  const key = 'private-startup-test-key';
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../src/server.js', import.meta.url))], {
+    env: { PORT: '0', ADMIN_KEY: key, TRY_KEY: 'private-tester-key' },
+  });
+  t.after(() => child.kill());
+  let output = '';
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on('data', (chunk) => {
+      output += chunk;
+      // With no Twilio token the final startup line is a warning.
+      if (output.includes('Twilio signature check is OFF')) child.kill();
+    });
+  }
+  await once(child, 'close');
+  assert.match(output, /Humsafar is listening/);
+  assert.match(output, /Twilio signature check is OFF/);
+  assert.ok(!output.includes(key));
+  assert.ok(!output.includes('private-tester-key'));
 });
