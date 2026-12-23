@@ -1,6 +1,7 @@
 // One WebSocket connection = one phone call through Twilio ConversationRelay.
 // Twilio sends us the caller's words as text; we send back text to speak,
 // audio to play, or "end" to hand the call back to our /connect-action webhook.
+import { isCrisis } from './safety.js';
 import { createOperator } from './operator.js';
 
 export function handleRelayConnection(ws, { config, brain, stories, audioUrl, onEvent, log = console }) {
@@ -32,11 +33,21 @@ export function handleRelayConnection(ws, { config, brain, stories, audioUrl, on
     }
   }
 
-  // Handle messages one at a time, in order, even while the AI is thinking.
+  // Process ordinary turns in order. Urgent input starts a fresh queue so
+  // it never waits for a pending model call or replays old keypad choices.
   let queue = Promise.resolve();
-  const enqueue = (fn) => {
-    queue = queue.then(fn).catch((err) => log.error('[relay] error handling message:', err));
-    return queue;
+  let generation = 0;
+  const enqueue = (fn, urgent = false) => {
+    if (urgent) {
+      generation++;
+      queue = Promise.resolve();
+    }
+    const current = generation;
+    queue = queue.then(async () => {
+      if (current !== generation) return;
+      const actions = await fn();
+      if (current === generation) perform(actions);
+    }).catch((err) => log.error('[relay] error handling message:', err));
   };
 
   ws.on('message', (raw) => {
@@ -47,6 +58,7 @@ export function handleRelayConnection(ws, { config, brain, stories, audioUrl, on
       log.warn('[relay] ignoring non-JSON message');
       return;
     }
+    if (!msg || operator.state.stage === 'ended') return;
     switch (msg.type) {
       case 'setup':
         callSid = msg.callSid || callSid;
@@ -55,10 +67,13 @@ export function handleRelayConnection(ws, { config, brain, stories, audioUrl, on
       case 'prompt':
         // With partial prompts off, Twilio only sends finished sentences (last=true).
         if (msg.last === false) break;
-        enqueue(async () => perform(await operator.handleUtterance(msg.voicePrompt, msg.lang)));
+        enqueue(() => operator.handleUtterance(msg.voicePrompt, msg.lang),
+          operator.state.stage !== 'safety' && isCrisis(msg.voicePrompt));
         break;
       case 'dtmf':
-        enqueue(() => perform(operator.handleDtmf(String(msg.digit))));
+        // A digit pressed before the menu must not become consent later.
+        if (String(msg.digit) === '2' && operator.state.stage !== 'after_story') break;
+        enqueue(() => operator.handleDtmf(String(msg.digit)), String(msg.digit) === '0');
         break;
       case 'interrupt':
         emit({ kind: 'interrupt', heard: msg.utteranceUntilInterrupt });
@@ -72,6 +87,8 @@ export function handleRelayConnection(ws, { config, brain, stories, audioUrl, on
   });
 
   ws.on('close', () => {
+    generation++;
+    operator.state.stage = 'ended';
     for (const t of timers) clearTimeout(t);
     emit({ kind: 'call-end' });
   });
