@@ -13,7 +13,7 @@ Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 2:
 1. **Greeting.** The operator answers: "Humsafar line, namaste. You've reached the night operator. I'm an AI…"
 2. **Listening.** The caller talks. The operator replies in the caller's language and asks one question if it needs to.
 3. **Connecting.** By the second turn at the latest, the operator picks a story and plays the recording.
-4. **After the story.** The caller says (or presses) what's next: **1** another story, **2** record their own, **0** goodbye.
+4. **After the story.** Press **1** for another story, **2** to start the recording instructions, or **0** to say goodbye. A spoken recording request prompts the caller to press **2** before recording.
 5. **Leaving a story.** The AI part of the call ends and Twilio records up to two minutes. The recording is saved for human review before anyone else hears it.
 
 **Safety first.** Every caller sentence is checked before any AI call. If someone talks about ending their life or hurting themselves, stories stop for the rest of the call and the operator gives a helpline instead: Tele-MANAS (14416) in India, 988 in the US.
@@ -58,7 +58,7 @@ Needs Node.js 22.9 or newer.
 ```bash
 npm install
 cp .env.example .env      # then fill in the values
-npm test                  # 31 automated tests, no Twilio needed
+npm test                  # automated tests, no Twilio needed
 npm run chat              # talk to the operator by typing, no cost
 npm start                 # the real server
 ```
