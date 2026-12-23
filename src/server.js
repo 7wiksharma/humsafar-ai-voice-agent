@@ -80,12 +80,16 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
   };
   // In a URL, "+" turns into a space, so a key like "ab+cd" arrives as "ab cd".
   const givenKey = (req) => String(req.query.key || '').replace(/ /g, '+');
+  // Private pages include credentials or caller data. Keep URLs out of Referer headers.
+  const privateHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
   const adminOnly = (req, res, next) => {
+    res.set(privateHeaders);
     if (config.adminKey && givenKey(req) === config.adminKey) return next();
     return res.status(404).send('Not found');
   };
   // The test page opens with the admin key or the shareable TRY_KEY.
   const testersOnly = (req, res, next) => {
+    res.set(privateHeaders);
     const k = givenKey(req);
     if ((config.adminKey && k === config.adminKey) || (config.tryKey && k === config.tryKey)) return next();
     return res.status(404).send('Not found');
@@ -243,7 +247,7 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
 
   app.get('/live', adminOnly, (req, res) => res.type('html').send(livePage(req.query.key)));
   app.get('/events', adminOnly, (req, res) => {
-    res.set({ 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    res.set({ 'content-type': 'text/event-stream', connection: 'keep-alive' });
     res.flushHeaders();
     const send = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
     recent.forEach(send);
@@ -334,9 +338,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`  AI brain: ${createBrain(config, { warn() {} }).name} | language: ${config.languageMode}`);
   console.log(`  Stories: ${humsafar.stories.length} (${ready} with recordings)`);
   console.log(`  Phone mode: ${config.voiceEngine === 'gather' ? 'gather (Twilio trial)' : 'ConversationRelay'}`);
-  if (config.adminKey) {
-    console.log(`  Live page: ${config.publicBaseUrl}/live?key=${config.adminKey}`);
-    console.log(`  Browser test: ${config.publicBaseUrl}/try?key=${config.adminKey}`);
-  }
+  if (config.adminKey) console.log('  Admin pages enabled. Keep access URLs private.');
   if (!config.validateSignature) console.log('  WARNING: Twilio signature check is OFF (set TWILIO_AUTH_TOKEN).');
 }
