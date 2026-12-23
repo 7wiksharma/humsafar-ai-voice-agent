@@ -19,8 +19,13 @@ export const GREETING = {
 };
 
 const AFTER_STORY = {
-  en: 'That was a voice from the Humsafar library. Would you like to hear another story, or leave your own story for the next caller? You can also press 1 for another story, or 2 to record yours.',
-  hi: 'ये हमसफ़र की लाइब्रेरी से एक आवाज़ थी। क्या आप एक और कहानी सुनना चाहेंगे, या अगले कॉलर के लिए अपनी कहानी छोड़ना चाहेंगे? एक और कहानी के लिए एक दबाइए, अपनी कहानी रिकॉर्ड करने के लिए दो।',
+  en: 'That was a voice from the Humsafar library. Would you like to hear another story, or leave your own story for the next caller? You can also press 1 for another story, 2 to record yours, or 0 to say goodbye.',
+  hi: 'ये हमसफ़र की लाइब्रेरी से एक आवाज़ थी। क्या आप एक और कहानी सुनना चाहेंगे, या अगले कॉलर के लिए अपनी कहानी छोड़ना चाहेंगे? एक और कहानी के लिए एक दबाइए, अपनी कहानी रिकॉर्ड करने के लिए दो, और अलविदा कहने के लिए शून्य।',
+};
+
+const RECORD_CHOICE = {
+  en: 'To record a story for review, press 2. For another story, press 1. To say goodbye, press 0.',
+  hi: 'समीक्षा के लिए अपनी कहानी रिकॉर्ड करना चाहें तो दो दबाइए। दूसरी कहानी के लिए एक, या अलविदा कहने के लिए शून्य दबाइए।',
 };
 
 const NO_MORE_STORIES = {
@@ -54,6 +59,11 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     onEvent({ kind: 'end', action });
     return { type: 'end', handoff: { action, lang: state.lang }, delayMs: lastLine ? speakingMs(lastLine) : 0 };
   };
+
+  function goodbye() {
+    const reply = line(state.lang, 'goodbye');
+    return [say(reply), end('goodbye', reply)];
+  }
 
   function storyActions(storyId) {
     let story = stories.find((s) => s.id === storyId && !state.played.includes(s.id));
@@ -90,12 +100,12 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
         onEvent({ kind: 'safety' });
         return [say(HELPLINE[state.lang])];
       }
-      if (detectIntent(text) === 'goodbye') {
-        const bye = line(state.lang, 'goodbye');
-        return [say(bye), end('goodbye', bye)];
-      }
+      if (detectIntent(text) === 'goodbye') return goodbye();
       return [say(SAFETY_FOLLOW_UP[state.lang])];
     }
+
+    // Only match standalone requests, not phrases like "my friend said goodbye".
+    if (/^(?:bye|good\s*bye|hang up|end (?:the )?call|alvida|अलविदा)[.!?।]*$/i.test(text)) return goodbye();
 
     // 2. Ask the brain what to do next.
     const decision = await brain.decide({
@@ -108,6 +118,8 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
       stories,
       played: state.played,
     });
+    // A safety prompt or keypad exit can arrive while the model is thinking.
+    if (state.stage === 'safety' || state.stage === 'ended') return [];
     state.turn += 1;
     onEvent({ kind: 'decision', ...decision });
 
@@ -130,10 +142,10 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
         const bridge = aiWantedStory && decision.reply ? decision.reply : line(state.lang, action === 'connect' ? 'connect' : 'another');
         return [say(bridge), ...storyActions(decision.storyId)];
       }
-      case 'record': {
-        const reply = decision.reply || line(state.lang, 'record');
-        return [say(reply), end('record', reply)];
-      }
+      case 'record':
+        // Speech recognition and model intent can both miss a refusal.
+        // Only a deliberate keypad selection can hand off to Twilio Record.
+        return [say(RECORD_CHOICE[state.lang])];
       case 'goodbye': {
         const reply = decision.reply || line(state.lang, 'goodbye');
         return [say(reply), end('goodbye', reply)];
@@ -144,16 +156,14 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
   }
 
   function handleDtmf(digit) {
-    if (state.stage !== 'after_story') return [];
+    if (state.stage === 'ended') return [];
+    if (state.stage !== 'after_story' && digit !== '0') return [];
     onEvent({ kind: 'dtmf', digit });
+    if (digit === '0') return goodbye();
     if (digit === '1') return [say(line(state.lang, 'another')), ...storyActions()];
     if (digit === '2') {
       const reply = line(state.lang, 'record');
       return [say(reply), end('record', reply)];
-    }
-    if (digit === '0') {
-      const reply = line(state.lang, 'goodbye');
-      return [say(reply), end('goodbye', reply)];
     }
     return [];
   }
