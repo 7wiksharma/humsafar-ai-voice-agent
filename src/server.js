@@ -60,6 +60,12 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
 
   const app = express();
   app.disable('x-powered-by');
+  // Serve only the dedicated homepage and explicitly scripted stories.
+  app.use(express.static(fileURLToPath(new URL('../public/site/', import.meta.url))));
+  app.get('/library.json', (req, res) => res.json(stories.filter(s => s.demo === true)
+    .map(({ lang, title, text, spokenText, perspective, otherSide, later }) => ({
+      lang, title, text: spokenText || text, perspective, otherSide, later,
+    }))));
   app.set('trust proxy', 1); // Render and ngrok sit in front of the app
   app.use(express.urlencoded({ extended: false }));
 

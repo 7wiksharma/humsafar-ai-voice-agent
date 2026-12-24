@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17132e">
+<title>Humsafar — A story for the road</title>
+<meta name="description" content="Call Humsafar in Hindi or English. Tell the AI night operator what's on your mind and hear a story from someone on a similar path.">
+<link rel="stylesheet" href="/journey.css">
+<script src="/journey.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4c0 3-8 1-13-4S0 3 4 3Z"/></symbol>
+</defs></svg>
+<header>
+<a href="#journey" class="logo"><svg viewBox="0 0 44 32"><path d="M2 26 15 7l6 9L29 3l13 23M10 26l6-8 5 8 8-13 5 8M1 30q10-5 19-1t23-1"/><circle cx="6" cy="7" r="3" fill="currentColor"/></svg>Humsafar</a>
+<nav><a href="#journey">Journey</a><a href="#stories">Stories</a><a href="#line">How it works</a></nav>
+<button class="outline" data-call><svg><use href="#phone"/></svg>Call Humsafar</button>
+</header>
+<main>
+<section id="journey">
+<img class="art" src="/summit.webp" alt="" fetchpriority="high">
+<div class="copy">
+<small><span class="wave">▏▎▌▏▍</span> Hindi &amp; English voice stories</small>
+<h1>Humsa<i>far</i></h1>
+<p>Some nights, you just want someone to get it. Tell our AI night operator what’s on your mind and hear a story that feels close to home.</p>
+<a class="primary" href="#stories">Start the journey <svg><use href="#arrow"/></svg></a>
+</div>
+</section>
+<section id="stories">
+<img class="art" src="/falls.webp" alt="">
+<div class="copy">
+<small>02 &nbsp; / &nbsp; The story library</small>
+<h2>Two sides.<br>One <i>story.</i></h2>
+<p>A grandson remembers the day his results came out. His grandmother remembers a second bag of peas. Read what each of them kept to themselves.</p>
+<button class="primary" id="read">Explore stories <svg><use href="#arrow"/></svg></button>
+</div>
+</section>
+<section id="line">
+<img class="art" src="/platform.webp" alt="">
+<div class="copy">
+<small>03 &nbsp; / &nbsp; The night line</small>
+<h2>Tell me about<br><i>your day.</i></h2>
+<p>Call in Hindi or English. The AI operator listens and picks a scripted story for another AI voice to tell. Then it’s your turn.</p>
+<ul><li><kbd>1</kbd>Another story</li><li><kbd>2</kbd>Record yours</li><li><kbd>3</kbd>The other side</li><li><kbd>4</kbd>What happened later</li></ul>
+<button class="primary" data-call><svg><use href="#phone"/></svg>Get the number</button>
+</div>
+</section>
+</main>
+<canvas aria-hidden="true"></canvas>
+<footer>
+<a id="scroll" href="#stories"><svg><use href="#arrow"/></svg><span>Scroll to explore</span></a>
+<div class="step"><output>01</output><div class="track"></div>03</div>
+<div class="controls"><button aria-label="Previous scene"><svg><use href="#arrow"/></svg></button><button aria-label="Next scene"><svg><use href="#arrow"/></svg></button></div>
+</footer>
+<dialog id="dial" aria-labelledby="call-title">
+<button class="close" aria-label="Close">×</button>
+<small>Humsafar &nbsp; / &nbsp; US phone line</small>
+<h3 id="call-title">+1 (686) 222-2386</h3>
+<p>Standard or international call charges may apply. Press 0 to leave. If you choose to record a story, leave out personal details. Submissions are reviewed before sharing.</p>
+<p>This is an AI storytelling prototype. It cannot provide counselling or emergency support.</p>
+<a href="tel:+16862222386" class="primary"><svg><use href="#phone"/></svg>Open dialler</a>
+</dialog>
+<dialog id="reader" aria-labelledby="story-title">
+<button class="close" aria-label="Close">×</button>
+<small>Story library</small>
+<div class="filters"><select aria-label="Language"><option value="hi">Hindi</option><option value="en">English</option></select><select aria-label="Choose a story"></select></div>
+<h3 id="story-title"></h3>
+<div class="chapters"><button>Story</button><button>Other side</button><button>Later</button></div>
+<article aria-live="polite"></article>
+<div class="end"><span>Scripted fiction · AI narration on calls</span><button id="next">Next story →</button></div>
+</dialog>
+</body>
+</html>

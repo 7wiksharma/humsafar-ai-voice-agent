@@ -168,3 +168,15 @@ test('server startup keeps credentials out of logs', { timeout: 10000 }, async (
   assert.ok(!output.includes(key));
   assert.ok(!output.includes('private-tester-key'));
 });
+
+test('public journey lists only scripted reader fields', async () => {
+  const home = await fetch(base + '/');
+  assert.match(await home.text(), /Start the journey/);
+  const library = await (await fetch(base + '/library.json')).json();
+  assert.equal(library.length, humsafar.stories.filter(s => s.demo === true).length);
+  for (const story of library) {
+    assert.deepEqual(Object.keys(story).sort(), ['lang','later','otherSide','perspective','text','title']);
+    assert.ok(story.text && story.otherSide && story.later);
+  }
+  assert.equal((await fetch(base + '/data/stories.json')).status, 404);
+});
