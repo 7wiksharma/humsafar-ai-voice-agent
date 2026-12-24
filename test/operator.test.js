@@ -97,7 +97,7 @@ test('when every story has been played, the operator says so', async () => {
   const { op } = setup();
   await op.handleUtterance('long day');
   await op.handleUtterance('really long day at work');
-  for (let i = 0; i < 10; i++) op.handleDtmf('1');
+  for (let i = 0; i < base.length; i++) op.handleDtmf('1');
   assert.equal(op.state.played.length, base.length);
   const last = op.handleDtmf('1');
   assert.match(last.at(-1).text, /every voice I have tonight/);
@@ -214,4 +214,58 @@ test('a keypad 2 received during the initial AI wait cannot authorize a later re
   await relay.done();
   assert.equal(relay.operator.state.stage, 'after_story');
   ws.emit('close');
+});
+
+test('every demo has two distinct optional scenes in either order, without another model call', async () => {
+  assert.equal(base.length, 20);
+  assert.equal(new Set(base.map(s => s.id)).size, base.length);
+  assert.equal(new Set(base.flatMap(s => [s.text, s.otherSide, s.later])).size, 60);
+  for (const story of base) {
+    assert.ok(story.perspective && story.otherSide && story.later);
+    for (const order of ['34', '43']) {
+      let calls = 0;
+      const { op, events } = setup({ brain: { decide() {
+        calls++;
+        return { action: 'connect', storyId: story.id, reply: 'Listen.' };
+      } } });
+      const menu = (await op.handleUtterance('Hello', story.lang)).at(-1);
+      assert.ok(menu.text.includes(story.perspective));
+      for (const key of order) {
+        const actions = op.handleDtmf(key);
+        assert.equal(actions[1].text, key === '3' ? story.otherSide : story.later);
+        assert.equal(actions[1].lang, story.lang);
+        assert.ok(actions[1].placeholder);
+        assert.equal(op.handleDtmf(key).length, 1);
+      }
+      assert.equal(calls, 1);
+      assert.deepEqual(op.state.played, [story.id]);
+      assert.equal(events.filter(e => e.kind === 'scene').length, 2);
+      assert.equal(events.filter(e => e.kind === 'story').length, 1);
+      assert.equal(op.handleDtmf('0').at(-1).handoff.action, 'goodbye');
+    }
+  }
+});
+
+test('spoken scene choices in English, Hindi and Hinglish reset for a different story', async () => {
+  const { op } = setup();
+  assert.deepEqual(op.handleDtmf('3'), []);
+  await op.handleUtterance('board exam mein fail ho gaya');
+  await op.handleUtterance('marks kam aaye');
+  assert.match((await op.handleUtterance('The other side.'))[1].text, /दूसरी थैली/);
+  assert.match((await op.handleUtterance('आगे क्या हुआ?'))[1].text, /सर्दी/);
+  const next = op.handleDtmf('1')[1];
+  assert.notEqual(next.storyId, 'hi-01');
+  assert.equal((await op.handleUtterance('phir kya hua?'))[1].storyId, next.storyId);
+  assert.equal((await op.handleUtterance('दूसरा पहलू'))[1].scene, 'otherSide');
+});
+
+test('safety preempts scene speech and blocks both keys', async () => {
+  const { op, events } = setup();
+  await op.handleUtterance('a rough week');
+  await op.handleUtterance('exhausted after overtime');
+  await op.handleUtterance('what happened next? I want to die');
+  assert.equal(op.state.stage, 'safety');
+  for (const key of ['3', '4']) assert.deepEqual(op.handleDtmf(key), []);
+  await op.handleUtterance('the other side');
+  assert.ok(!events.some(e => e.kind === 'scene'));
 });

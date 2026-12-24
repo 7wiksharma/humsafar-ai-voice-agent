@@ -44,7 +44,7 @@ function show(actions) {
 }
 
 console.log(`Humsafar typing simulator  |  brain: ${brain.name}  |  ${stories.length} stories`);
-console.log('Type like a caller (Hindi or English). /1 /2 /0 = keypad, /quit = exit.\n');
+console.log('Type like a caller (Hindi or English). /1 /2 /3 (other side) /4 (later) /0 = keypad, /quit = exit.\n');
 console.log(`Operator: ${GREETING.en}`);
 
 // Works both when you type and when lines are piped in (e.g. from a test file).

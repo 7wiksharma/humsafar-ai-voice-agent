@@ -18,10 +18,17 @@ export const GREETING = {
   en: "Humsafar line, namaste. I'm your AI night operator. A second AI voice reads our demo stories. Hindi or English, what's on your mind tonight?",
 };
 
-const AFTER_STORY = {
-  en: 'That was a voice from the Humsafar library. Would you like to hear another story, or leave your own story for the next caller? You can also press 1 for another story, 2 to record yours, or 0 to say goodbye.',
-  hi: 'ये हमसफ़र की लाइब्रेरी से एक आवाज़ थी। क्या आप एक और कहानी सुनना चाहेंगे, या अगले कॉलर के लिए अपनी कहानी छोड़ना चाहेंगे? एक और कहानी के लिए एक दबाइए, अपनी कहानी रिकॉर्ड करने के लिए दो, और अलविदा कहने के लिए शून्य।',
+const MENU = {
+  en: 'One for another story, two to record yours, or zero to say goodbye.',
+  hi: 'नई कहानी के लिए एक, अपनी रिकॉर्ड करने के लिए दो, या अलविदा के लिए शून्य दबाइए।',
 };
+
+function sceneIntent(text) {
+  const request = text.toLowerCase().replace(/[.?!।,]+/gu, '').trim();
+  if (/^(?:(?:tell me |play |hear )?(?:the )?other side|another perspective|three|3|तीन|दूसरी तरफ़?|दूसरा पहलू|दूसरी तरफ़? की कहानी|dusri taraf|doosri taraf|dusra pehlu)$/u.test(request)) return '3';
+  if (/^(?:what happened (?:next|later|after that)|then what|fast forward|four|4|चार|आगे क्या हुआ|फिर क्या हुआ|aage kya hua|age kya hua|phir kya hua|fir kya hua)$/u.test(request)) return '4';
+  return null;
+}
 
 const RECORD_CHOICE = {
   en: 'To record a story for review, press 2. For another story, press 1. To say goodbye, press 0.',
@@ -65,9 +72,45 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     return [say(reply), end('goodbye', reply)];
   }
 
+  let currentStory;
+  const heard = new Set();
+
+  function menu() {
+    const story = currentStory;
+    if (!story) return MENU[state.lang];
+    const hi = story.lang === 'hi';
+    const parts = [];
+    if (story.otherSide && !heard.has('3')) {
+      parts.push(hi ? `तीन दबाकर सुनिए, ${story.perspective} की ज़ुबानी।`
+        : `Press three to hear from ${story.perspective}.`);
+    }
+    if (story.later && !heard.has('4')) {
+      parts.push(hi ? 'आगे क्या हुआ, उसके लिए चार।' : 'Four to hear what happened later.');
+    }
+    return [...parts, MENU[story.lang]].join(' ');
+  }
+
+  function playScene(digit) {
+    if (!currentStory) return [];
+    const { lang, id, title, perspective } = currentStory;
+    const scene = digit === '3' ? 'otherSide' : 'later';
+    if (!currentStory[scene] || heard.has(digit)) return [say(menu(), lang)];
+    heard.add(digit);
+    const hi = lang === 'hi';
+    const intro = digit === '3'
+      ? (hi ? `अब सुनिए, ${perspective} की ज़ुबानी।` : `Here's ${perspective}.`)
+      : (hi ? 'कुछ वक़्त बाद।' : 'A little later, in the same story.');
+    onEvent({ kind: 'scene', id, title, scene, perspective, lang });
+    return [say(intro, lang),
+      { type: 'say', text: currentStory[scene], lang, storyId: id, scene, placeholder: true },
+      say(menu(), lang)];
+  }
+
   function storyActions(storyId) {
     let story = stories.find((s) => s.id === storyId && !state.played.includes(s.id));
     if (!story) story = pickStory(stories, state.callerText.join(' '), { lang: state.lang, exclude: state.played });
+    currentStory = story;
+    heard.clear();
     if (!story) {
       state.stage = 'after_story';
       state.turn = 0;
@@ -81,7 +124,7 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
       ? { type: 'play', storyId: story.id, url: audioUrl(story.audio) }
       // No recording yet: read the story text with the AI voice, so the flow can be tested.
       : { type: 'say', text: story.spokenText || story.text, lang: story.lang, storyId: story.id, placeholder: true };
-    return [playback, say(AFTER_STORY[state.lang])];
+    return [playback, say(menu(), story.lang)];
   }
 
   async function handleUtterance(rawText, twilioLang = '') {
@@ -106,6 +149,15 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
 
     // Only match standalone requests, not phrases like "my friend said goodbye".
     if (/^(?:bye|good\s*bye|hang up|end (?:the )?call|alvida|अलविदा)[.!?।]*$/i.test(text)) return goodbye();
+
+    // Resolve story controls locally, after the safety check and before the model.
+    if (state.stage === 'after_story' && currentStory) {
+      const digit = sceneIntent(text);
+      if (digit) {
+        state.lang = currentStory.lang;
+        return playScene(digit);
+      }
+    }
 
     // 2. Ask the brain what to do next.
     const decision = await brain.decide({
@@ -160,6 +212,7 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     if (state.stage !== 'after_story' && digit !== '0') return [];
     onEvent({ kind: 'dtmf', digit });
     if (digit === '0') return goodbye();
+    if (digit === '3' || digit === '4') return playScene(digit);
     if (digit === '1') return [say(line(state.lang, 'another')), ...storyActions()];
     if (digit === '2') {
       const reply = line(state.lang, 'record');

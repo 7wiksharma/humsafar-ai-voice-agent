@@ -57,6 +57,10 @@ test('trial call: greeting gathers speech, Hindi on keypad 1, then a story, then
   assert.match(story, /बारहवीं का रिज़ल्ट/, 'reads the matching story (no recording yet)');
   assert.match(story, /<Gather/);
 
+  const side = await post('/g/turn?lang=hi', { CallSid: 'CT1', Digits: '3' });
+  assert.match(side, /दूसरी थैली/);
+  const later = await post('/g/turn?lang=hi', { CallSid: 'CT1', SpeechResult: 'आगे क्या हुआ?' });
+  assert.match(later, /सर्दी/);
   const rec = await post('/g/turn?lang=hi', { CallSid: 'CT1', Digits: '2' });
   assert.match(rec, /<Record /);
 });

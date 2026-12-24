@@ -43,9 +43,17 @@ flowchart LR
   Action -- TwiML Record --> Review[(Stories waiting for review)]
 ```
 
+## Two ways back into the same story
+
+After any of the 20 scripted stories, press **3** or say “the other side” to hear the scene from another character. Press **4** or ask “आगे क्या हुआ?” to hear what happened later. Both options work in either order, once per story. They use the same ElevenLabs narrator, with the operator introducing the character. These are written scenes, not caller recordings.
+
+Try “I lost my job and I have been hiding it.” After the library story, press 3 to find out why the sister asked for exactly ten names. Press 4 to hear who needs help a year later. For Hindi, try “बोर्ड के रिज़ल्ट में नंबर कम आए।” Press 3 to find out why Grandma bought a second bag of peas.
+
+The server handles both choices without another AI decision. A new story resets the choices. Safety mode blocks both.
+
 ## About the demo stories
 
-The eight demo stories are scripted composites. On the bilingual phone line a separate ElevenLabs AI voice reads these scripts. The operator resumes after each story. Contributed recordings are separate and require review. Hindi narration uses Devanagari while the original Roman Hindi scripts remain available to volunteer readers.
+The twenty demo stories are scripted composites. On the bilingual phone line a separate ElevenLabs AI voice reads these scripts. The operator resumes after each story. Contributed recordings are separate and require review. Hindi narration uses Devanagari and the first four Hindi stories also retain their Roman Hindi scripts.
 
 In multilingual ConversationRelay calls, the operator uses `TTS_VOICE` (Twilio default if unset). Only AI story replies use `STORY_VOICE` (default `21m00Tcm4TlvDq8ikWAM-v4`). Set it to an empty string to prefer available recordings and otherwise reuse the operator voice. The browser simulator and Gather use their own speech engines.
 

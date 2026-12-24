@@ -33,7 +33,7 @@ export function tryPage(key) {
   .safety { background:var(--alert); border-radius:10px; padding:10px 14px; font:15px system-ui, sans-serif; }
   footer { padding:12px 14px calc(14px + env(safe-area-inset-bottom)); border-top:1px solid #3a322b; background:var(--panel); }
   #keys { display:none; gap:8px; margin-bottom:10px; }
-  #keys button { flex:1; background:#2a231d; color:var(--ink); border:1px solid #4a4038; border-radius:10px; padding:10px 4px; font:14px system-ui, sans-serif; }
+  #keys button { min-width:0; overflow-wrap:anywhere; flex:1; background:#2a231d; color:var(--ink); border:1px solid #4a4038; border-radius:10px; padding:10px 4px; font:14px system-ui, sans-serif; }
   .row { display:flex; gap:10px; align-items:center; }
   #mic { width:64px; height:64px; border-radius:50%; border:0; background:var(--brass); color:#1a1510; font-size:26px; flex:none; }
   #mic.listening { background:var(--alert); color:#fff; animation:pulse 1.2s infinite; }
@@ -52,7 +52,7 @@ export function tryPage(key) {
 <footer>
   <div id="call"><button id="start">📞 Call Humsafar</button></div>
   <div id="talk" style="display:none">
-    <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="0">0 · goodbye</button></div>
+    <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="3">3 · other side</button><button data-d="4">4 · later</button><button data-d="0">0 · goodbye</button></div>
     <div class="row"><button id="mic" aria-label="Speak">🎙</button><input id="text" placeholder="…or type here" enterkeyhint="send"></div>
   </div>
   <div id="status"></div>
@@ -143,7 +143,7 @@ async function send(body) {
   status('');
   for (const a of data.actions) {
     if (a.type === 'say' && a.storyId) {
-      add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">no recording yet · read by the phone voice</div></div>');
+      add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">' + (a.scene === 'otherSide' ? 'The other side' : a.scene === 'later' ? 'A little later' : 'AI narration') + '</div></div>');
       await speak(a.text, a.lang);
     } else if (a.type === 'say') {
       add('<div class="msg operator"><div class="who">Operator</div>' + esc(a.text) + '</div>');
