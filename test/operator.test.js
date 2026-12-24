@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+import { handleRelayConnection } from '../src/relay.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -114,4 +116,102 @@ test('after a story, a new difficulty keeps the AI\'s own words and finds a fitt
   const a = await op.handleUtterance('I froze during my presentation and everyone saw it');
   assert.equal(a[0].text, 'Freezing in front of everyone stays with you. Here is a voice for that.');
   assert.deepEqual(op.state.played, ['hi-01', 'en-04']);
+});
+
+test('a spoken recording request or refusal never starts recording without keypad 2', async () => {
+  const { op } = setup();
+  await op.handleUtterance('Work has been tough');
+  await op.handleUtterance('I lost my job');
+  for (const text of ["I don't want to record", 'I want to record my story', 'apni kahani record karni hai']) {
+    const actions = await op.handleUtterance(text);
+    assert.deepEqual(types(actions), ['say']);
+    assert.match(actions[0].text, /press 2|दो दबाइए/i);
+    assert.equal(op.state.stage, 'after_story');
+  }
+  assert.equal(op.handleDtmf('2').at(-1).handoff.action, 'record');
+});
+
+test('an erroneous record decision cannot send a caller into recording', async () => {
+  const { op } = setup({ brain: { decide: async () => ({ action: 'record', reply: 'Recording now' }) } });
+  await op.handleUtterance('My interview was rough');
+  const actions = await op.handleUtterance('I am not sure');
+  assert.deepEqual(types(actions), ['say']);
+  assert.doesNotMatch(actions[0].text, /recording now/i);
+});
+
+test('0 exits from listening or safety without playing a story', async () => {
+  for (const safety of [false, true]) {
+    const { op } = setup();
+    if (safety) await op.handleUtterance('I want to die');
+    assert.equal(op.handleDtmf('0').at(-1)?.handoff.action, 'goodbye');
+    assert.deepEqual(op.handleDtmf('0'), []);
+    assert.deepEqual(op.state.played, []);
+  }
+});
+
+test('a clear spoken goodbye exits immediately, but never overrides a safety signal', async () => {
+  for (const text of ['Goodbye!', 'bye', 'अलविदा।', 'alvida']) {
+    const { op } = setup();
+    assert.equal((await op.handleUtterance(text)).at(-1)?.handoff?.action, 'goodbye');
+  }
+  const { op } = setup();
+  await op.handleUtterance('goodbye, I want to die');
+  assert.equal(op.state.stage, 'safety');
+});
+
+test('a late AI reply cannot override a newer safety turn on the same session', async () => {
+  const pending = Promise.withResolvers();
+  const { op } = setup({ brain: { decide: () => pending.promise } });
+  const first = op.handleUtterance('I lost my job');
+  await op.handleUtterance('I want to die');
+  pending.resolve({ action: 'connect', reply: 'A story' });
+  assert.deepEqual(await first, []);
+  assert.equal(op.state.stage, 'safety');
+  assert.deepEqual(op.state.played, []);
+});
+
+test('relay prioritizes safety over pending AI and discards queued story requests', async () => {
+  const pending = Promise.withResolvers();
+  const ws = new EventEmitter();
+  const sent = [];
+  ws.readyState = ws.OPEN = 1;
+  ws.send = raw => sent.push(JSON.parse(raw));
+  let requests = 0;
+  const relay = handleRelayConnection(ws, {
+    config: {}, brain: { decide() { requests++; return pending.promise; } },
+    stories: freshStories(['en-01']), audioUrl, onEvent() {},
+  });
+  const prompt = voicePrompt => ws.emit('message', JSON.stringify({ type: 'prompt', voicePrompt, last: true }));
+  prompt('I lost my job');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests, 1);
+  prompt('another story');
+  prompt('I want to die');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].token, /one four four one six/);
+  pending.resolve({ action: 'connect', reply: 'A story', storyId: 'en-01' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent.length, 1);
+  assert.equal(requests, 1);
+  assert.deepEqual(relay.operator.state.played, []);
+  ws.emit('close');
+});
+
+test('a keypad 2 received during the initial AI wait cannot authorize a later recording', async () => {
+  const pending = Promise.withResolvers();
+  const ws = new EventEmitter();
+  ws.readyState = ws.OPEN = 1;
+  ws.send = () => {};
+  const relay = handleRelayConnection(ws, {
+    config: {}, brain: { decide: () => pending.promise },
+    stories: freshStories(), audioUrl, onEvent() {},
+  });
+  ws.emit('message', JSON.stringify({ type: 'prompt', voicePrompt: 'A hard day', last: true }));
+  await new Promise(resolve => setImmediate(resolve));
+  ws.emit('message', JSON.stringify({ type: 'dtmf', digit: '2' }));
+  pending.resolve({ action: 'connect', reply: 'A story', storyId: 'en-01' });
+  await relay.done();
+  assert.equal(relay.operator.state.stage, 'after_story');
+  ws.emit('close');
 });
