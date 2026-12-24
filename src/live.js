@@ -51,6 +51,7 @@ export function livePage(key) {
     if (e.kind === 'caller') add('<div class="row caller"><div class="bubble"><div class="who">Caller</div>' + esc(e.text) + '</div></div>');
     if (e.kind === 'operator') add('<div class="row operator"><div class="bubble"><div class="who">Operator</div>' + esc(e.text) + '</div></div>');
     if (e.kind === 'story') add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(e.title) + '</b><div class="who" style="margin-top:6px">' + esc(e.id) + (e.hasAudio ? ' · recording' : ' · read by AI (no recording yet)') + '</div></div>');
+    if (e.kind === 'scene') add('<div class="story"><div class="who">' + (e.scene === 'otherSide' ? 'The other side · ' + esc(e.perspective) : 'A little later') + '</div><b>' + esc(e.title) + '</b></div>');
     if (e.kind === 'safety') add('<div class="safety">Safety mode: stories paused, helpline given.</div>');
     if (e.kind === 'decision' && e.ms) add('<div class="note">AI decided "' + esc(e.action) + '" in ' + e.ms + ' ms</div>');
     if (e.kind === 'contribution') add('<div class="note">— new story recorded, waiting for review —</div>');

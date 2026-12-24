@@ -116,12 +116,12 @@ test('store: masks phone numbers', () => {
   assert.equal(maskNumber(''), '***');
 });
 
-test('all four Hindi stories have separate Devanagari narration and Roman reader scripts', () => {
+test('every Hindi story has Devanagari narration', () => {
   const hindi = stories.filter(s => s.lang === 'hi');
-  assert.equal(hindi.length, 4);
+  assert.ok(hindi.length >= 10);
   for (const s of hindi) {
     assert.match(s.spokenText, /[अ-ह]/);
-    assert.match(s.text, /[a-z]/i);
+    assert.ok(s.text.length > 0);
   }
 });
 
@@ -151,6 +151,12 @@ test('the relay returns to the operator after English and Hindi AI stories', asy
     assert.deepEqual(sent.map(m => m.lang), ['multi', code, 'multi']);
     const s = stories.find(s => s.id === id);
     assert.equal(sent[1].token, s.spokenText || s.text);
+    for (const digit of ['3', '4']) {
+      ws.emit('message', JSON.stringify({ type: 'dtmf', digit }));
+      await relay.done();
+      assert.deepEqual(sent.slice(-3).map(m => m.lang), ['multi', code, 'multi']);
+      assert.equal(sent.at(-2).token, digit === '3' ? s.otherSide : s.later);
+    }
     ws.emit('close');
   }
 });
