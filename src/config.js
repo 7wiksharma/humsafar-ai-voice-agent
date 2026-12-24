@@ -50,6 +50,7 @@ export function loadConfig(env = process.env) {
     languageMode: env.LANGUAGE_MODE || 'multi',
     ttsProvider: env.TTS_PROVIDER || 'ElevenLabs',
     voice: env.TTS_VOICE || '',
+    storyVoice: env.STORY_VOICE?.trim() ?? '21m00Tcm4TlvDq8ikWAM-v4',
 
     // Which AI writes the operator's lines: "mock" (no key, rule-based),
     // "anthropic", or "openai" (any OpenAI-compatible API: Gemini, Groq, OpenAI...).
