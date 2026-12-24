@@ -64,7 +64,13 @@ export function tryPage(key) {
   <h1><a href="/">‹ Humsafar</a></h1><small>${demo ? 'free browser demo' : 'test line'}</small><button id="mute">Mute</button>
   <div class="lang"><button data-l="hi">हिंदी</button><button data-l="en" class="on">English</button></div>
 </header>
-<div id="feed"><p class="note">${demo ? 'Try Humsafar without a phone call. Type or tap the mic. Stories are matched by keywords in this tab. Your browser may use online speech services. No story recording here.' : 'Private browser test. Your messages are visible to the Humsafar team. The browser uses its own voice for scripted stories.'}</p></div>
+<div id="feed"><p class="note">${demo ? 'Try Humsafar without a phone call. Type or tap the mic. Local mode matches stories in this tab. Your browser may use online speech services. No story recording here.' : 'Private browser test. Your messages are visible to the Humsafar team. The browser uses its own voice for scripted stories.'}</p>
+${demo ? `<div class="note" id="cloudChoice" hidden>
+<label><input id="cloud" type="checkbox"> Enable <strong id="providers"></strong> for this demo</label>
+<p>18+ only, outside the EEA, UK and Switzerland. Use fictional examples only. Gemini may use messages to improve Google products. ElevenLabs receives narration and operator replies. Free quota only, with browser fallback.</p>
+<a style="color:inherit" href="https://elevenlabs.io" target="_blank" rel="noreferrer">Voice by ElevenLabs</a></div>
+<div id="mode" class="note" role="status">Local matching · Browser voice</div>` : ''}
+</div>
 <footer>
   <div id="call"><button id="start">${demo ? 'Start free demo' : 'Call Humsafar'}</button></div>
   <div id="talk" style="display:none">
@@ -75,21 +81,83 @@ export function tryPage(key) {
 </footer>
 <script>
 ${demo ? `let operator, stories;
+const cloud = document.getElementById('cloud');
+const mode = document.getElementById('mode');
+let available = {}, pendingVoice;
+fetch('/web-ai/availability').then(r => r.json()).then(flags => {
+  available = flags;
+  if (flags.gemini || flags.voice) {
+    document.getElementById('providers').textContent = [flags.gemini && 'Gemini',flags.voice && 'ElevenLabs'].filter(Boolean).join(' + ');
+    document.getElementById('cloudChoice').hidden = false;
+  }
+}).catch(()=>{});
+async function requestAI(route,body) {
+  if (!cloud.checked) return {};
+  try {
+    const result = await fetch('/web-ai/'+route,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body),signal:AbortSignal.timeout(16500)});
+    if (result.ok) return await result.json();
+  } catch {}
+  return {};
+}
 async function localTurn(body) {
+  pendingVoice = null;
+  cloud.disabled = true;
   if (!operator) {
     const [{createOperator}, {mockDecide}, library] = await Promise.all([
       import('/demo-lib/operator.js'), import('/demo-lib/rules.js'),
       fetch('/demo-library.json').then(r => r.json())
     ]);
     stories = library;
-    operator = createOperator({brain:{decide:mockDecide},stories});
+    operator = createOperator({stories,brain:{async decide(ctx) {
+      const local = mockDecide(ctx);
+      if (ctx.stage !== 'listening' || !cloud.checked) return local;
+      const messages = ctx.history.filter(h=>h.role==='caller').map(h=>h.text);
+      pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,read:!muted,consent:true});
+      mode.textContent = pendingVoice.decision ? 'Gemini' : 'Local matching';
+      return pendingVoice.decision || local;
+    }}});
   }
   operator.state.lang = lang;
   const actions = body.digit ? operator.handleDtmf(body.digit) : await operator.handleUtterance(body.text,lang);
   for (const a of actions) if (a.storyId) a.title = stories.find(s => s.id === a.storyId)?.title;
+  if (pendingVoice?.audio && pendingVoice.reply === actions[0]?.text) actions[0].audio = pendingVoice.audio;
   return { actions, stage:operator.state.stage, lang:operator.state.lang };
 }` : 'const KEY = ' + k + ';'}
 let muted = false, finishVoice;
+async function narrate(a,l) {
+  if (muted) return;
+  let audio = a.audio;
+  if (a.storyId && typeof cloud !== 'undefined' && cloud.checked && available.voice) {
+    status('Preparing narration…');
+    audio = (await requestAI('story',{id:a.storyId,scene:a.scene})).audio;
+    status('');
+  }
+  if (muted) return;
+  if (typeof mode !== 'undefined' && (a.storyId || audio || !mode.textContent.includes(' · '))) {
+    mode.textContent = mode.textContent.split(' · ')[0] + (audio ? ' · ElevenLabs' : ' · Browser voice');
+  }
+  if (audio) {
+    const played = await new Promise(resolve=>{
+      const player = new Audio('data:audio/mpeg;base64,'+audio);
+      const timeout = setTimeout(()=>done(false),180000);
+      const stop = ()=>done(true);
+      function done(ok) {
+        clearTimeout(timeout);
+        if (finishVoice===stop) finishVoice=null;
+        player.pause();
+        resolve(ok);
+      }
+      finishVoice=stop;
+      player.onended=stop;
+      player.onerror=()=>done(false);
+      player.play().catch(()=>done(false));
+    });
+    if (played || muted) return;
+    mode.textContent = mode.textContent.split(' · ')[0]+' · Browser voice';
+  }
+  await speak(a.text,l);
+}
 function interrupt() {
   window.speechSynthesis?.cancel();
   finishVoice?.();
@@ -188,11 +256,11 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   status('');
   for (const a of data.actions) {
     if (a.type === 'say' && a.storyId) {
-      add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">' + (a.scene === 'otherSide' ? 'The other side' : a.scene === 'later' ? 'A little later' : 'Browser narration') + '</div><p>' + esc(a.text) + '</p></div>');
-      await speak(a.text, a.lang);
+      add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">' + (a.scene === 'otherSide' ? 'The other side' : a.scene === 'later' ? 'A little later' : 'Story') + '</div><p>' + esc(a.text) + '</p></div>');
+      await narrate(a, a.lang);
     } else if (a.type === 'say') {
       add('<div class="msg operator"><div class="who">Operator</div>' + esc(a.text) + '</div>');
-      await speak(a.text, isHindiText(a.text) ? 'hi' : (a.lang || data.lang));
+      await narrate(a, isHindiText(a.text) ? 'hi' : (a.lang || data.lang));
     } else if (a.type === 'play') {
       add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">recording</div></div>');
       await playAudio(a.url);
@@ -211,6 +279,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
 
 document.getElementById('start').onclick = async () => {
   if (ended) return location.reload();
+  if (typeof cloud !== 'undefined') cloud.disabled=true;
   document.getElementById('call').style.display = 'none';
   document.getElementById('talk').style.display = '';
   const hello = lang === 'hi' ? 'नमस्ते, हमसफ़र में आपका स्वागत है। आज मन में क्या चल रहा है?' : 'Welcome to Humsafar. What’s on your mind tonight?';

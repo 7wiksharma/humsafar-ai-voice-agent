@@ -16,6 +16,11 @@ export function loadConfig(env = process.env) {
   const publicBaseUrl = (env.PUBLIC_BASE_URL || env.RENDER_EXTERNAL_URL || 'http://localhost:8080').replace(/\/+$/, '');
   return {
     port: int(env.PORT, 8080),
+    webFreeProject: env.WEB_GEMINI_UNBILLED === 'true',
+    webGeminiKey: env.WEB_GEMINI_KEY || '',
+    webElevenKey: env.ELEVENLABS_API_KEY || '',
+    webOperator: env.WEB_OPERATOR_VOICE || 'JBFqnCBsd6RMkjVDRZzb',
+    webNarrator: env.WEB_STORY_VOICE || '21m00Tcm4TlvDq8ikWAM',
     // The public https:// address of this server (for example your ngrok or Render URL).
     publicBaseUrl,
     // Same host, but wss:// for the ConversationRelay WebSocket.

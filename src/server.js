@@ -11,6 +11,7 @@
 
 import http from 'node:http';
 import express from 'express';
+import { webAI } from './web-ai.js';
 import { WebSocketServer } from 'ws';
 import { fileURLToPath } from 'node:url';
 
@@ -119,6 +120,7 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     if (n > config.tryTurnsPerHour) return res.status(429).json({ error: 'Too many turns this hour. Please try again later.' });
     return next();
   };
+  app.use('/web-ai', webAI(config, stories, tryLimit));
   const xml = (res, body) => res.type('text/xml').send(body);
 
   app.get('/health', (req, res) => {

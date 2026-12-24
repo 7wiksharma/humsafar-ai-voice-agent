@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import { once } from 'node:events';
+import { webAI } from '../src/web-ai.js';
+import { loadConfig } from '../src/config.js';
+import { tryPage } from '../src/try.js';
+
+const scripted = {id:'en-01',tags:['work'],title:'A desk',lang:'en',text:'A small office.',demo:true};
+const settings = {ELEVENLABS_API_KEY:'fake', WEB_GEMINI_KEY:'test',WEB_GEMINI_UNBILLED:'true',LLM_MODEL:'gemini-flash'};
+const body = {messages:['A fictional day at work'],lang:'en',consent:true,read:true};
+async function fixture(t, plan, env=settings) {
+  const app = express(), urls=[];
+  app.use(webAI(loadConfig(env),[scripted,{id:'private'}],(req,res,next)=>next()));
+  const server = app.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const local = globalThis.fetch;
+  t.after(()=>{globalThis.fetch=local; server.close();});
+  globalThis.fetch=async (url, options)=>{
+    urls.push(url);
+    if (url.includes('generativelanguage.googleapis.com')) return Response.json({choices:[{message:{
+      content:JSON.stringify({action:'connect',reply:'Here is a story.',storyId:'en-01'})}}]});
+    if (url.endsWith('/subscription')) return Response.json(plan);
+    if (url.includes('text-to-speech')) return new Response('fake-bytes',{headers:{'content-type':'audio/mpeg'}});
+    throw Error('unexpected URL');
+  };
+  const post=(path,payload)=>local('http://127.0.0.1:'+server.address().port+'/'+path,{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  return {urls,post};
+}
+test('disabled by default, never reuses phone credentials',async t=>{
+  const {urls,post}=await fixture(t,{}, {...settings,WEB_GEMINI_UNBILLED:'false',LLM_API_KEY:'phone',ELEVENLABS_API_KEY:''});
+  const data=await (await post('reply',body)).json();
+  assert.equal(data.decision,null);
+  assert.equal(data.audio,null);
+  assert.equal(urls.length,0);
+  for(const k of [null,'test']) new Function(tryPage(k).split('<script>')[1].split('</script>')[0]);
+});
+test('crisis, missing consent and non-library requests bypass providers', async t=>{
+  const {urls,post}=await fixture(t,{});
+  assert.equal((await post('reply',{...body,messages:['I want to die']})).status,400);
+  assert.equal((await post('reply',{...body,consent:false})).status,400);
+  assert.equal((await post('story',{id:'private'})).status,404);
+  assert.equal(urls.length,0);
+});
+for (const plan of [{tier:'starter',character_limit:5000,character_count:0},{tier:'free',character_limit:5000,character_count:4900},{tier:'free'}]) {
+  test('blocks unsafe subscription '+JSON.stringify(plan),async t=>{
+    const {urls,post}=await fixture(t,plan);
+    assert.equal((await (await post('story',{id:'en-01'})).json()).audio,null);
+    assert.equal(urls.length,1);
+    assert.ok(urls[0].endsWith('/subscription'));
+  });
+}
+test('mocked Gemini and free ElevenLabs use distinct voices and cache fixed scripts',async t=>{
+  const {urls,post}=await fixture(t,{tier:'free',character_limit:5000,character_count:0});
+  const answer=await (await post('reply',body)).json();
+  assert.equal(answer.decision.storyId,'en-01');
+  assert.ok(answer.audio);
+  for(let i=0;i<2;i++) assert.ok((await (await post('story',{id:'en-01'})).json()).audio);
+  const speech=urls.filter(x=>x.includes('text-to-speech'));
+  assert.equal(speech.length,2);
+  assert.notEqual(speech[0],speech[1]);
+});
