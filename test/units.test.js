@@ -115,3 +115,42 @@ test('store: masks phone numbers', () => {
   assert.equal(maskNumber('+91 98765 43210'), '***3210');
   assert.equal(maskNumber(''), '***');
 });
+
+test('all four Hindi stories have separate Devanagari narration and Roman reader scripts', () => {
+  const hindi = stories.filter(s => s.lang === 'hi');
+  assert.equal(hindi.length, 4);
+  for (const s of hindi) {
+    assert.match(s.spokenText, /[अ-ह]/);
+    assert.match(s.text, /[a-z]/i);
+  }
+});
+
+test('narrator settings apply only to multilingual ElevenLabs calls', () => {
+  const xml = connectTwiml(loadConfig({ TTS_VOICE: 'operator', STORY_VOICE: 'story&voice' }), 'Hi');
+  assert.match(xml, /<ConversationRelay [^>]*voice="operator"/);
+  for (const code of ['hi-IN', 'en-US']) {
+    assert.ok(xml.includes(`<Language code="${code}" ttsProvider="ElevenLabs" voice="story&amp;voice"`));
+  }
+  assert.doesNotMatch(connectTwiml(loadConfig({ STORY_VOICE: '' }), 'Hi'), /code="hi-IN"/);
+});
+
+test('the relay returns to the operator after English and Hindi AI stories', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { handleRelayConnection } = await import('../src/relay.js');
+  for (const [id, code] of [['en-01', 'en-US'], ['hi-01', 'hi-IN']]) {
+    const ws = new EventEmitter();
+    ws.readyState = ws.OPEN = 1;
+    const sent = [];
+    ws.send = raw => sent.push(JSON.parse(raw));
+    const relay = handleRelayConnection(ws, {
+      config: loadConfig({}), stories: stories.map(s => ({ ...s, hasAudio: true })), onEvent() {},
+      brain: { decide: async () => ({ action: 'connect', storyId: id, reply: 'Listen.' }) },
+    });
+    ws.emit('message', JSON.stringify({ type: 'prompt', voicePrompt: 'A rough day', last: true }));
+    await relay.done();
+    assert.deepEqual(sent.map(m => m.lang), ['multi', code, 'multi']);
+    const s = stories.find(s => s.id === id);
+    assert.equal(sent[1].token, s.spokenText || s.text);
+    ws.emit('close');
+  }
+});

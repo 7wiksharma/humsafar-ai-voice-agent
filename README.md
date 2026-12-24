@@ -1,8 +1,8 @@
 # Humsafar
 
-**You call an AI. A human voice answers.**
+**An AI night operator connects you to a story in Hindi or English.**
 
-Humsafar (Hindi for "fellow traveller") is a phone line run by an AI night operator. You call and say what you're going through, in Hindi or English. The operator doesn't give advice. It listens, asks at most one gentle question, then connects you to a story from the Humsafar library, told in a human voice, about getting through something similar. Afterwards you can hear another story, or leave your own for the next caller.
+Humsafar (Hindi for "fellow traveller") is a phone line run by an AI night operator. You call and say what you're going through, in Hindi or English. The operator doesn't give advice. It listens, asks at most one gentle question, then connects you to a story from the Humsafar library about getting through something similar. Afterwards you can hear another story, or leave your own for the next caller.
 
 It works on any phone, including a basic keypad phone, with no app, no internet and no reading.
 
@@ -10,9 +10,9 @@ Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 2:
 
 ## A call, start to finish
 
-1. **Greeting.** The operator answers: "Humsafar line, namaste. You've reached the night operator. I'm an AI…"
+1. **Greeting.** The operator answers: "Humsafar line, namaste. I'm your AI night operator…"
 2. **Listening.** The caller talks. The operator replies in the caller's language and asks one question if it needs to.
-3. **Connecting.** By the second turn at the latest, the operator picks a story and plays the recording.
+3. **Connecting.** By the second turn at the latest, the operator selects a story and hands it to the narrator.
 4. **After the story.** Press **1** for another story, **2** to start the recording instructions, or **0** to say goodbye. A spoken recording request prompts the caller to press **2** before recording.
 5. **Leaving a story.** The AI part of the call ends and Twilio records up to two minutes. The recording is saved for human review before anyone else hears it.
 
@@ -24,7 +24,7 @@ Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 2:
 | --- | --- |
 | Programmable Voice phone number | Callers and judges dial in |
 | **ConversationRelay** | Speech-to-text (Deepgram, Hindi and English auto-detected), text-to-speech (ElevenLabs), turn-taking, interruptions and keypad digits over one WebSocket |
-| ConversationRelay `play` messages | Plays the human story recordings in the middle of the AI conversation |
+| ConversationRelay `play` messages | Plays an approved recording when using recorded stories |
 | ConversationRelay `end` + `handoffData` | Hands the call from the AI to a recording step |
 | TwiML `<Record>` + recording callbacks | Callers leave their own story for the next caller |
 | Webhook signatures (`X-Twilio-Signature`) | Rejects requests that don't come from Twilio |
@@ -45,9 +45,9 @@ flowchart LR
 
 ## About the demo stories
 
-The 8 stories in `data/stories.json` (4 Hindi, 4 English) are **scripted composites written for this prototype and read aloud by volunteers**. They are not the readers' own life stories, and the operator never claims they are: it calls each one "a voice from the Humsafar library". In real use, the library grows from callers who record their own stories at the end of a call, after a person reviews them.
+The eight demo stories are scripted composites. On the bilingual phone line a separate ElevenLabs AI voice reads these scripts. The operator resumes after each story. Contributed recordings are separate and require review. Hindi narration uses Devanagari while the original Roman Hindi scripts remain available to volunteer readers.
 
-Until a story's recording is added, the operator reads its text in the AI voice, so the whole flow can be tested before any recording exists.
+In multilingual ConversationRelay calls, the operator uses `TTS_VOICE` (Twilio default if unset). Only AI story replies use `STORY_VOICE` (default `21m00Tcm4TlvDq8ikWAM-v4`). Set it to an empty string to prefer available recordings and otherwise reuse the operator voice. The browser simulator and Gather use their own speech engines.
 
 ## Run it
 

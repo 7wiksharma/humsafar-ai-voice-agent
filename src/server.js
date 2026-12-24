@@ -188,18 +188,44 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
 
   // Test calls without dialling the US: Humsafar rings your own phone.
   // POST /call-me?key=ADMIN_KEY&to=+91XXXXXXXXXX  (only numbers in ALLOWED_OUTBOUND_NUMBERS)
-  app.post('/call-me', adminOnly, async (req, res) => {
-    const to = String(req.query.to || req.body.to || '').trim();
+  // Never put the admin key or destination in the browser URL.
+  app.get('/call-me', (req, res) => {
+    res.set(privateHeaders);
+    res.set('Content-Security-Policy', "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Humsafar test call</title><h1>Humsafar test call</h1>
+      <p>Admin only. One call to an approved number. Twilio usage charges apply.</p>
+      <form method="post" action="/call-me" autocomplete="off">
+        <p><label>Approved number <input type="tel" name="to" required></label></p>
+        <p><label>Admin key <input type="password" name="key" autocomplete="off" required></label></p>
+        <button>Call once</button>
+      </form></html>`);
+  });
+  const lastDial = new Map();
+  app.post('/call-me', (req, res, next) => {
+    if (config.adminKey && req.body?.key === config.adminKey) {
+      res.set(privateHeaders);
+      return next();
+    }
+    return adminOnly(req, res, next);
+  }, async (req, res) => {
+    const to = String(req.query.to || req.body?.to || '').trim();
     if (!config.allowedOutbound.includes(to)) return res.status(400).json({ error: 'Number not in ALLOWED_OUTBOUND_NUMBERS' });
     if (!config.twilioAccountSid || !config.twilioAuthToken || !config.twilioNumber) {
       return res.status(500).json({ error: 'Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_NUMBER' });
     }
+    const now = Date.now();
+    if (now - (lastDial.get(to) || 0) < 60000) {
+      return res.status(429).json({ error: 'Please wait one minute between test calls.' });
+    }
+    lastDial.set(to, now);
     try {
       const auth = Buffer.from(`${config.twilioAccountSid}:${config.twilioAuthToken}`).toString('base64');
       const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${config.twilioAccountSid}/Calls.json`, {
         method: 'POST',
         headers: { authorization: `Basic ${auth}`, 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ To: to, From: config.twilioNumber, Url: `${config.publicBaseUrl}/voice` }),
+        body: new URLSearchParams({ To: to, From: config.twilioNumber, TimeLimit: '180', Url: `${config.publicBaseUrl}/voice` }),
       });
       const body = await r.json();
       if (!r.ok) return res.status(502).json({ error: body.message || 'Twilio refused the call' });

@@ -29,6 +29,7 @@ before(async () => {
     DATA_DIR: dataDir,
     AUDIO_DIR: audioDir,
     ADMIN_KEY: 'admin',
+    STORY_VOICE: '', // This fixture exercises the optional MP3 playback route.
     MAX_CALLS_PER_NUMBER_PER_DAY: '2',
   });
   const quiet = { log() {}, warn() {}, error() {} };

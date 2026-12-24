@@ -15,7 +15,7 @@ import { detectIntent, line } from './brain.js';
 const MAX_LISTEN_TURNS = 2; // after this many caller turns we always connect a story
 
 export const GREETING = {
-  en: 'Humsafar line, namaste. You\'ve reached the night operator. I\'m an AI, and I connect callers to stories from the Humsafar library, told in human voices. You can talk to me in Hindi or English. What\'s on your mind tonight?',
+  en: "Humsafar line, namaste. I'm your AI night operator. A second AI voice reads our demo stories. Hindi or English, what's on your mind tonight?",
 };
 
 const AFTER_STORY = {
@@ -80,7 +80,7 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     const playback = story.hasAudio
       ? { type: 'play', storyId: story.id, url: audioUrl(story.audio) }
       // No recording yet: read the story text with the AI voice, so the flow can be tested.
-      : { type: 'say', text: story.text, lang: story.lang, storyId: story.id, placeholder: true };
+      : { type: 'say', text: story.spokenText || story.text, lang: story.lang, storyId: story.id, placeholder: true };
     return [playback, say(AFTER_STORY[state.lang])];
   }
 
