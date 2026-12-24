@@ -11,6 +11,12 @@ export function xmlEscape(s) {
 
 const wrap = (inner) => `<?xml version="1.0" encoding="UTF-8"?>\n<Response>\n${inner}\n</Response>`;
 
+// A per-reply language selects the narrator without switching the caller's STT.
+export function narratorCode(config, lang) {
+  if (!config.storyVoice || config.languageMode !== 'multi' || config.ttsProvider !== 'ElevenLabs') return null;
+  return lang === 'hi' ? 'hi-IN' : lang === 'en' ? 'en-US' : null;
+}
+
 // The first answer to an incoming call: hand the call to ConversationRelay.
 export function connectTwiml(config, greeting) {
   const attrs = [
@@ -25,7 +31,12 @@ export function connectTwiml(config, greeting) {
   if (config.languageMode === 'multi') {
     // "multi": Deepgram detects Hindi or English per sentence; ElevenLabs speaks either.
     attrs.push('language="multi"', 'transcriptionProvider="Deepgram"');
-    children = `\n      <Language code="multi" transcriptionProvider="Deepgram" ttsProvider="${xmlEscape(config.ttsProvider)}" />\n    `;
+    const narrators = ['hi', 'en']
+      .map((lang) => narratorCode(config, lang))
+      .filter(Boolean)
+      .map((code) => `<Language code="${code}" ttsProvider="ElevenLabs" voice="${xmlEscape(config.storyVoice)}" />`)
+      .join('\n      ');
+    children = `\n      <Language code="multi" transcriptionProvider="Deepgram" ttsProvider="${xmlEscape(config.ttsProvider)}" />\n      ${narrators}\n    `;
   } else {
     attrs.push(`language="${xmlEscape(config.languageMode)}"`);
   }

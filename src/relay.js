@@ -1,12 +1,16 @@
 // One WebSocket connection = one phone call through Twilio ConversationRelay.
 // Twilio sends us the caller's words as text; we send back text to speak,
 // audio to play, or "end" to hand the call back to our /connect-action webhook.
+import { narratorCode } from './twiml.js';
 import { createOperator } from './operator.js';
 
 export function handleRelayConnection(ws, { config, brain, stories, audioUrl, onEvent, log = console }) {
   let callSid = 'unknown';
   const emit = (event) => onEvent({ callSid, at: Date.now(), ...event });
-  const operator = createOperator({ brain, stories, audioUrl, onEvent: emit, log });
+  // Use the AI narrator for scripted demos only. Leave contributed audio intact.
+  const callStories = stories.map(s => s.demo && narratorCode(config, s.lang)
+    ? { ...s, hasAudio: false } : s);
+  const operator = createOperator({ brain, stories: callStories, audioUrl, onEvent: emit, log });
   const timers = new Set();
 
   const send = (msg) => {
@@ -17,7 +21,9 @@ export function handleRelayConnection(ws, { config, brain, stories, audioUrl, on
     for (const a of actions) {
       if (a.type === 'say') {
         const msg = { type: 'text', token: a.text, last: true };
-        if (config.languageMode === 'multi') msg.lang = 'multi';
+        if (config.languageMode === 'multi') {
+          msg.lang = (a.placeholder && narratorCode(config, a.lang)) || 'multi';
+        }
         send(msg);
       } else if (a.type === 'play') {
         // Stories play to the end: background noise shouldn't cut someone's story off.
