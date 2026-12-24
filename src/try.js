@@ -1,11 +1,12 @@
 // /try: talk to the Humsafar operator from a phone browser, no Twilio needed.
 // Uses the browser's own speech recognition and voices (works best in Chrome on Android).
 // The real phone line uses Twilio's voices; this page is for testing the conversation.
-import { GREETING } from './operator.js';
+
 
 export function tryPage(key) {
+  const demo = key === null;
   const k = JSON.stringify(String(key || ''));
-  const greeting = JSON.stringify(GREETING.en);
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -41,25 +42,65 @@ export function tryPage(key) {
   #text { flex:1; background:#2a231d; color:var(--ink); border:1px solid #4a4038; border-radius:22px; padding:12px 16px; font:16px system-ui, sans-serif; }
   #start { width:100%; padding:16px; border:0; border-radius:14px; background:var(--brass); color:#1a1510; font:600 18px system-ui, sans-serif; }
   #status { color:var(--dim); font:13px system-ui, sans-serif; margin-top:8px; text-align:center; min-height:18px; }
+  :root{--brass:#ffda9e;--panel:#191935ee;--op:#282440ec;--caller:#364d68;--dim:#e1dbef}
+  body{background:linear-gradient(#080b23a3,#080b2399),url(/platform.webp) center/cover}
+  header,footer,#feed{width:min(100%,790px);margin:auto}
+  header,footer{border:none;background:#0f1126cc}
+  header a{color:inherit;text-decoration:none}
+  #feed{background:#0c102240}
+  .note{padding:12px 16px;background:#0c1026cc;border-radius:16px;font:15px/1.6 system-ui}
+  .story{text-align:left}
+  #text{min-width:0;background:#242441}
+  button{cursor:pointer}
+  #mic{width:48px;height:48px}
+  #send,#mute{background:none;border:0;color:var(--brass);font-size:15px}
+  #keys button{background:#232442}
+  .msg{overflow-wrap:anywhere}
+  @media(max-width:480px){header small{display:none}#keys{flex-wrap:wrap}#keys button{flex-basis:28%}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Humsafar</h1><small>test line</small>
+  <h1><a href="/">‹ Humsafar</a></h1><small>${demo ? 'free browser demo' : 'test line'}</small><button id="mute">Mute</button>
   <div class="lang"><button data-l="hi">हिंदी</button><button data-l="en" class="on">English</button></div>
 </header>
-<div id="feed"><p class="note">A test of the Humsafar line. The operator here speaks with your phone's built-in voice; the real phone line uses a natural AI voice, and stories are recorded by people. What you say is shown to the Humsafar team for testing. Tap “Call Humsafar” to begin.</p></div>
+<div id="feed"><p class="note">${demo ? 'Try Humsafar without a phone call. Type or tap the mic. Stories are matched by keywords in this tab. Your browser may use online speech services. No story recording here.' : 'Private browser test. Your messages are visible to the Humsafar team. The browser uses its own voice for scripted stories.'}</p></div>
 <footer>
-  <div id="call"><button id="start">📞 Call Humsafar</button></div>
+  <div id="call"><button id="start">${demo ? 'Start free demo' : 'Call Humsafar'}</button></div>
   <div id="talk" style="display:none">
     <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="3">3 · other side</button><button data-d="4">4 · later</button><button data-d="0">0 · goodbye</button></div>
-    <div class="row"><button id="mic" aria-label="Speak">🎙</button><input id="text" placeholder="…or type here" enterkeyhint="send"></div>
+    <div class="row"><button id="mic" aria-label="Speak">🎙</button><input id="text" placeholder="…or type here" aria-label="Message" maxlength="1000" enterkeyhint="send"><button id="send">Send</button></div>
   </div>
   <div id="status"></div>
 </footer>
 <script>
-const KEY = ${k};
-const GREETING = ${greeting};
+${demo ? `let operator, stories;
+async function localTurn(body) {
+  if (!operator) {
+    const [{createOperator}, {mockDecide}, library] = await Promise.all([
+      import('/demo-lib/operator.js'), import('/demo-lib/rules.js'),
+      fetch('/demo-library.json').then(r => r.json())
+    ]);
+    stories = library;
+    operator = createOperator({brain:{decide:mockDecide},stories});
+  }
+  operator.state.lang = lang;
+  const actions = body.digit ? operator.handleDtmf(body.digit) : await operator.handleUtterance(body.text,lang);
+  for (const a of actions) if (a.storyId) a.title = stories.find(s => s.id === a.storyId)?.title;
+  return { actions, stage:operator.state.stage, lang:operator.state.lang };
+}` : 'const KEY = ' + k + ';'}
+let muted = false, finishVoice;
+function interrupt() {
+  window.speechSynthesis?.cancel();
+  finishVoice?.();
+}
+document.getElementById('mute').onclick = e => {
+  muted = !muted;
+  e.target.textContent = muted ? 'Unmute' : 'Mute';
+  if (muted) interrupt();
+};
+window.addEventListener('pagehide', () => { muted=true; interrupt(); rec?.abort(); });
+
 const session = Math.random().toString(36).slice(2);
 let lang = 'en', busy = false, ended = false;
 const feed = document.getElementById('feed'), statusEl = document.getElementById('status');
@@ -96,12 +137,15 @@ function pickVoice(l) {
 }
 function speak(text, l) {
   return new Promise((resolve) => {
-    if (!('speechSynthesis' in window)) return resolve();
+    if (muted || !('speechSynthesis' in window)) return resolve();
     const u = new SpeechSynthesisUtterance(text);
     const v = pickVoice(l); if (v) u.voice = v;
     u.lang = l === 'hi' ? 'hi-IN' : 'en-IN';
     u.rate = 0.95;
-    u.onend = u.onerror = () => resolve();
+    const timer = setTimeout(() => { if (finishVoice === done) interrupt(); }, Math.max(8000,text.length*180));
+    function done() { clearTimeout(timer); if (finishVoice === done) finishVoice=null; resolve(); }
+    finishVoice = done;
+    u.onend = u.onerror = done;
     speechSynthesis.speak(u);
   });
 }
@@ -122,7 +166,7 @@ function listen() {
   mic.classList.add('listening'); status('Listening… speak now');
   let got = false;
   rec.onresult = (e) => { got = true; send({ text: e.results[0][0].transcript }); };
-  rec.onerror = () => {};
+  rec.onerror = () => { got=true; status('Mic unavailable. Type your message instead.'); };
   rec.onend = () => { mic.classList.remove('listening'); if (!got) status('Tap 🎙 to speak'); };
   try { rec.start(); } catch { mic.classList.remove('listening'); }
 }
@@ -135,15 +179,16 @@ async function send(body) {
   if (body.digit) add('<div class="note">pressed ' + esc(body.digit) + '</div>');
   let data;
   try {
-    const r = await fetch('/api/try?key=' + encodeURIComponent(KEY), { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ session, lang, ...body }) });
+${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/try?key=' + encodeURIComponent(KEY), { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ session, lang, ...body }) });
     if (r.status === 429) { status('Too many turns this hour. Please try again later.'); busy = false; return; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
     data = await r.json();
+`}
   } catch (e) { status('Could not reach the line (' + e.message + '). The server may be waking up, try again in a minute.'); busy = false; return; }
   status('');
   for (const a of data.actions) {
     if (a.type === 'say' && a.storyId) {
-      add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">' + (a.scene === 'otherSide' ? 'The other side' : a.scene === 'later' ? 'A little later' : 'AI narration') + '</div></div>');
+      add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">' + (a.scene === 'otherSide' ? 'The other side' : a.scene === 'later' ? 'A little later' : 'Browser narration') + '</div><p>' + esc(a.text) + '</p></div>');
       await speak(a.text, a.lang);
     } else if (a.type === 'say') {
       add('<div class="msg operator"><div class="who">Operator</div>' + esc(a.text) + '</div>');
@@ -153,30 +198,43 @@ async function send(body) {
       await playAudio(a.url);
     } else if (a.type === 'end') {
       ended = true;
-      add('<div class="note">' + (a.handoff.action === 'record' ? '— on a real call, recording would start here —' : '— call ended —') + '</div>');
+      add('<div class="note">' + (a.handoff.action === 'record' ? '— on a real call, recording would start here —' : '— session ended —') + '</div>');
     }
   }
   if (data.stage === 'safety') add('<div class="safety">Safety mode: stories paused, helpline given.</div>');
   document.getElementById('keys').style.display = data.stage === 'after_story' && !ended ? 'flex' : 'none';
   feed.scrollTop = feed.scrollHeight;
   busy = false;
-  if (ended) { document.getElementById('talk').style.display = 'none'; document.getElementById('call').style.display = ''; document.getElementById('start').textContent = '📞 Call again'; }
-  else listen();
+  if (ended) { document.getElementById('talk').style.display = 'none'; document.getElementById('call').style.display = ''; document.getElementById('start').textContent = 'Start again'; }
+  else status('Type a reply or tap the mic.');
 }
 
 document.getElementById('start').onclick = async () => {
-  if (ended) location.reload();
+  if (ended) return location.reload();
   document.getElementById('call').style.display = 'none';
   document.getElementById('talk').style.display = '';
-  speechSynthesis?.getVoices();
-  add('<div class="msg operator"><div class="who">Operator</div>' + esc(GREETING) + '</div>');
-  await speak(GREETING, 'en');
+  const hello = lang === 'hi' ? 'नमस्ते, हमसफ़र में आपका स्वागत है। आज मन में क्या चल रहा है?' : 'Welcome to Humsafar. What’s on your mind tonight?';
+  add('<div class="msg operator"><div class="who">Operator</div>' + esc(hello) + '</div>');
+  await speak(hello, lang);
+};
+document.getElementById('mic').onclick = () => {
+  if (busy) { status('Tap Mute to skip narration.'); return; }
+  interrupt();
+  if (rec) rec.abort();
   listen();
 };
-document.getElementById('mic').onclick = () => { speechSynthesis?.cancel(); if (rec) try { rec.abort(); } catch {} listen(); };
+document.getElementById('send').onclick = () => {
+  const input = document.getElementById('text');
+  if (busy || !input.value.trim()) return;
+  interrupt();
+  rec?.abort();
+  send({text:input.value.trim()});
+  input.value='';
+};
 document.getElementById('keys').onclick = (e) => { const d = e.target.dataset?.d; if (d) { if (rec) try { rec.abort(); } catch {} send({ digit: d }); } };
 document.getElementById('text').onkeydown = (e) => {
-  if (e.key === 'Enter' && e.target.value.trim()) { if (rec) try { rec.abort(); } catch {} const t = e.target.value.trim(); e.target.value = ''; send({ text: t }); }
+  if (e.key === 'Enter') document.getElementById('send').click();
+
 };
 </script>
 </body>

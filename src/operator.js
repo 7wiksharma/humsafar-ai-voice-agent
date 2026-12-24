@@ -10,7 +10,7 @@
 import { detectLang } from './lang.js';
 import { isCrisis, HELPLINE, SAFETY_FOLLOW_UP } from './safety.js';
 import { pickStory } from './matcher.js';
-import { detectIntent, line } from './brain.js';
+import { detectIntent, line } from './rules.js';
 
 const MAX_LISTEN_TURNS = 2; // after this many caller turns we always connect a story
 

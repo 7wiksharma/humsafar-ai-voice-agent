@@ -171,7 +171,7 @@ test('server startup keeps credentials out of logs', { timeout: 10000 }, async (
 
 test('public journey lists only scripted reader fields', async () => {
   const home = await fetch(base + '/');
-  assert.match(await home.text(), /Start the journey/);
+  assert.match(await home.text(), /Try free in browser/);
   const library = await (await fetch(base + '/library.json')).json();
   assert.equal(library.length, humsafar.stories.filter(s => s.demo === true).length);
   for (const story of library) {
@@ -179,4 +179,24 @@ test('public journey lists only scripted reader fields', async () => {
     assert.ok(story.text && story.otherSide && story.later);
   }
   assert.equal((await fetch(base + '/data/stories.json')).status, 404);
+});
+
+test('public browser demo uses only local rules and scripted stories', async () => {
+  const html = await (await fetch(base + '/demo')).text();
+  assert.match(html, /Start free demo/);
+  assert.doesNotMatch(html, /api\/try|call-me|const KEY|tel:/);
+  const script = html.split('<script>')[1].split('</script>')[0];
+  new Function(script);
+  for (const name of ['operator','rules','lang','matcher','safety']) {
+    assert.equal((await fetch(base + '/demo-lib/' + name + '.js')).status, 200);
+  }
+  assert.equal((await fetch(base + '/demo-lib/server.js')).status, 404);
+  const stories = await (await fetch(base + '/demo-library.json')).json();
+  const {createOperator} = await import('../src/operator.js');
+  const {mockDecide} = await import('../src/rules.js');
+  const op = createOperator({stories,brain:{decide:mockDecide}});
+  await op.handleUtterance('I froze during a presentation', 'en');
+  const answer = await op.handleUtterance('My manager had to finish it', 'en');
+  assert.ok(answer.some(a => a.type === 'say' && a.storyId === 'en-04'));
+  assert.ok(op.handleDtmf('3').some(a => a.scene === 'otherSide'));
 });

@@ -62,6 +62,14 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
   app.disable('x-powered-by');
   // Serve only the dedicated homepage and explicitly scripted stories.
   app.use(express.static(fileURLToPath(new URL('../public/site/', import.meta.url))));
+  // Public, browser-only operator. No credentials, server brain or live feed.
+  for (const name of ['operator', 'rules', 'safety', 'lang', 'matcher']) {
+    app.get('/demo-lib/' + name + '.js', (req, res) => res.sendFile(fileURLToPath(new URL('./' + name + '.js', import.meta.url))));
+  }
+  app.get('/demo', (req, res) => res.set(privateHeaders).type('html').send(tryPage(null)));
+  app.get('/demo-library.json', (req, res) => res.json(stories.filter(s => s.demo === true)
+    .map(({ id, lang, title, text, spokenText, keywords, perspective, otherSide, later }) =>
+      ({ id, lang, title, text, spokenText, keywords, perspective, otherSide, later }))));
   app.get('/library.json', (req, res) => res.json(stories.filter(s => s.demo === true)
     .map(({ lang, title, text, spokenText, perspective, otherSide, later }) => ({
       lang, title, text: spokenText || text, perspective, otherSide, later,
