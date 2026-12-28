@@ -116,3 +116,14 @@ test('check-in completion counted once, pending requests cancellable',async()=>{
   out.bind('CA3',to);assert.ok(out.request('CA3','medicine','','hi'));out.finish('CA3',true);
   advance(86400000);await out.tick();assert.equal(sent.length,1);
 });
+
+test('a mood digit after a story is a rating, never a recording or practice choice',async()=>{
+  const a=op();
+  a.handleDtmf('2');
+  assert.equal((await a.handleUtterance('Mood'))[0].moodPrompt,true);
+  assert.equal(a.handleDtmf('2')[0].moodScore,2);
+  await a.handleUtterance('Mood');
+  assert.equal(a.handleDtmf('5')[0].moodScore,5);
+  assert.deepEqual(a.state.mood,[2,5]);
+  assert.equal(a.state.stage,'talking');
+});

@@ -330,14 +330,15 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
     mode.textContent='Ghost · Browser voice';
   }
   if(cut)document.getElementById('extras').hidden=['ended','practice'].includes(data.stage);
-  if(data.mood?.length && !privateSession && /^(?:[1-5]|one|two|three|four|five|एक|दो|तीन|चार|पाँच)[.!।]?$/i.test(body.text||'')){
+  const rating=data.actions.some(a=>a.moodPrompt);
+  if(data.mood?.length && !privateSession && data.actions.some(a=>a.moodScore)){
     const scores=data.mood;
     const points=scores.map((v,i)=>[12+i*236/Math.max(1,scores.length-1),94-v*16]);
     add('<figure style="margin:12px 0;padding:12px;background:#17223e;border-radius:16px"><figcaption>My mood · self-rated 1–5 · '+scores.join(' → ')+'</figcaption><svg aria-label="Self-rated mood timeline" role="img" viewBox="0 0 260 94" style="width:100%;max-width:340px"><polyline fill="none" stroke="#f7c985" stroke-width="2" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#f7c985"/>').join('')+'</svg></figure>');
   }
   window.studio?.journey(data.stage,data.actions);
   if(cut){
-    document.getElementById('listenOnly').hidden=!['listening','talking'].includes(data.stage);
+    document.getElementById('listenOnly').hidden=rating || !['listening','talking'].includes(data.stage);
     document.getElementById('talkOnly').hidden=!['listening','after_story'].includes(data.stage);
   }
   const practicing = data.stage === 'practice';
@@ -345,11 +346,18 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   const keys = document.getElementById('keys');
   for (const button of document.querySelectorAll('#keys button')) {
     const d = button.dataset.d;
+    if(rating){
+      button.hidden=!['1','2','3','4','5','9'].includes(d);
+      button.textContent=d==='9'?(data.lang==='hi'?'वापस':'Cancel'):d;
+      continue;
+    }
     button.hidden = practicing ? !['0','9'].includes(d) : d==='9' || (privateSession && d==='2');
+    const defaults={'0':'goodbye','1':'another story','2':'my story','3':'other side','4':'later'};
+    if(defaults[d])button.textContent=d+' · '+defaults[d];
     const labels = data.lang==='hi' ? {'5':'पहली लाइन','6':'आख़िरी बात','9':'वापस'} : {'5':'Practice','6':'Last thought','9':'Back'};
     if(labels[d]) button.textContent=d+' · '+labels[d];
   }
-  keys.style.display = canPlay || practicing ? 'flex' : 'none';
+  keys.style.display = canPlay || practicing || rating ? 'flex' : 'none';
   if(!canPlay && !practicing) lastStory=null;
   // Keep terminal and safety messages out of the replay queue.
   if(canPlay){
@@ -380,7 +388,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   if(token!==generation)return;
   controls(false);
   if (data.stage === 'safety') add('<div class="safety">Safety mode: stories paused, helpline given.</div>');
-  keys.style.display = (canPlay || practicing) && !ended ? 'flex' : 'none';
+  keys.style.display = (canPlay || practicing || rating) && !ended ? 'flex' : 'none';
   const current=feed.querySelector('.story');
   if(current && data.stage==='after_story' && !data.actions.some(a=>a.reflection) && data.actions.some(a=>a.storyId)) {
     const storiesShown=feed.querySelectorAll('.story');
@@ -388,6 +396,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   } else feed.scrollTop = feed.scrollHeight;
   busy = false;
   if (ended) { document.getElementById('talk').style.display = 'none'; document.getElementById('call').style.display = ''; document.getElementById('start').textContent = 'Start again'; }
+  else if(rating) status(data.lang==='hi'?'एक से पाँच चुनें या बोलें।':'Choose or say a number from 1 to 5.');
   else if(practicing) status(data.lang==='hi'?'अपनी पहली लाइन बोलें या लिखें।':'Say or type your opening line.');
   else status('Type a reply or tap the mic.');
 }

@@ -78,6 +78,7 @@ export function createOperator({ brain, stories, audioUrl, deliver, onEvent: pub
   }
 
   let currentStory;
+  let attempts=0;
   let offeredStory;
   let lastOfferId;
   function matchingStory(context) {
@@ -122,19 +123,23 @@ export function createOperator({ brain, stories, audioUrl, deliver, onEvent: pub
 
   function practiceControl(digit) {
     if (!currentStory) return [];
-    const lang = currentStory.lang;
-    state.lang = lang;
-    if (digit === '6' && currentStory.reflection) return [say(currentStory.reflection, lang)];
+    if (digit === '6' && currentStory.reflection)
+      return [{...say(currentStory.reflection,currentStory.lang),reflectionId:currentStory.id}];
+    const lang = state.lang;
     if (digit === '5' && opening(currentStory)) {
       state.stage = 'practice';
-      return [{type:'say',text:opening(currentStory),lang}];
+      return [{type:'say',text:opening(currentStory,attempts++,lang),lang}];
     }
     return [];
   }
 
   function finishPractice(text) {
+    const lang = state.lang;
+    // Speech recognition sometimes finalizes halfway through an opening.
+    if (/^(?:i don['’]?t|i was|i just|can i|i want to|main|mujhe|मैं|मुझे)[.!?।…]*$/iu.test(text)) {
+      return [{type:'say',lang,text:lang==='hi'?'आराम से, आगे बोलिए।':'Go on when you’re ready.'}];
+    }
     state.stage = 'after_story';
-    const lang = state.lang = currentStory.lang;
     const hint = lang === 'hi' ? 'दोबारा कोशिश के लिए पाँच, अलविदा के लिए शून्य।' : 'Five to try again, zero to say goodbye.';
     return [{type:'say',text:practiceFeedback(text,lang)+' '+hint,lang}];
   }
@@ -159,6 +164,7 @@ export function createOperator({ brain, stories, audioUrl, deliver, onEvent: pub
     let story = stories.find((s) => s.lang === state.lang && s.id === storyId && !state.played.includes(s.id));
     if (!story) story = pickStory(stories, state.callerText.join(' '), { lang: state.lang, exclude: state.played });
     currentStory = story;
+    attempts=0;
     heard.clear();
     if (!story) {
       state.stage = 'after_story';

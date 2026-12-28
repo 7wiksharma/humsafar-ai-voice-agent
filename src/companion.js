@@ -39,7 +39,7 @@ export function companion(state, deliver) {
         ?say('बोर्ड या जेईई की तैयारी में कौन सा हिस्सा अटक रहा है, समय, कोई विषय या घबराहट?','For boards or JEE, what’s getting in the way, time, a topic or nerves?')
         :say('प्लेसमेंट में कहाँ अटक रहे हैं, रिज़्यूमे या इंटरव्यू?','Where are you getting stuck, the résumé or interviews?');
       case 'senior':state.slow=true;return say('नमस्ते। आज दिन कैसा रहा? दवा की याद के लिए कहिए, रिमाइंडर।','Hello. How was your day? Say reminder for a medicine reminder.',{slow:true});
-      case 'mood':activity=name;return say('अभी कैसा लग रहा है? एक बहुत उदास, पाँच बहुत अच्छा। एक से पाँच दबाएँ।','How do you feel right now? Press one for very low through five for very good.');
+      case 'mood':activity=name;return [line(pick('अभी कैसा लग रहा है? एक बहुत उदास, पाँच बहुत अच्छा। एक से पाँच दबाएँ।','How do you feel right now? Press one for very low through five for very good.'),{moodPrompt:true})];
       case 'promise': activity=name;return say('कल के लिए एक छोटा वादा बोलिए। नाम या निजी जानकारी छोड़ दें।','Say one small promise for tomorrow. Leave out names and private details.');
       case 'sms':case 'check':case 'medicine':
         if(state.ghost || !deliver) return say('इस सत्र में फ़ोन या मैसेज सेवा बंद है।','Phone follow-ups are off in this session.');
@@ -78,8 +78,8 @@ export function companion(state, deliver) {
       const v=n>0?n:['','एक','दो','तीन','चार','पाँच'].indexOf(s);
       if(!Number.isInteger(v)||v<1||v>5)return start('mood');
       state.mood=[...state.mood.slice(-11),v];activity='';
-      if(v===1)return say('मैं सुन रहा हूँ। किसी प्रशिक्षित इंसान से बात करना चाहें तो हेल्पलाइन कहिए।','I’m listening. Say helpline if you’d like support from a trained person.');
-      return say('आपने '+v+' चुना। ये सिर्फ़ आपका अपना अनुभव है।','You chose '+v+'. This is your own reflection.');
+      if(v===1)return [line(pick('मैं सुन रहा हूँ। किसी प्रशिक्षित इंसान से बात करना चाहें तो हेल्पलाइन कहिए।','I’m listening. Say helpline if you’d like support from a trained person.'),{moodScore:v})];
+      return [line(pick('आपने '+v+' चुना। ये सिर्फ़ आपका अपना अनुभव है।','You chose '+v+'. This is your own reflection.'),{moodScore:v})];
     }
     if(activity==='promise' && !digit){
       if(raw.length>120)return say('कृपया वादा १२० अक्षरों में रखें।','Please keep it under 120 characters.');

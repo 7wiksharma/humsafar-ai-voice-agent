@@ -5,9 +5,10 @@ import {tryPage} from '../src/try.js';
 // Render the actual inline demo script with simulated DOM, audio and cloud responses.
 function playback() {
   const elements={}, played=[];
+  const keys='12345690'.split('').map(d=>({dataset:{d}}));
   const document={
     getElementById:id=>elements[id] ||= {style:{},textContent:'',hidden:true,classList:{remove(){}},insertAdjacentHTML(){},querySelector(){return null}},
-    querySelectorAll:()=>[],
+    querySelectorAll:q=>q==="#keys button"?keys:[],
   };
   const window={addEventListener(){}};
   const fetch=async()=>({json:async()=>({voice:true})});
@@ -18,7 +19,7 @@ function playback() {
   const script=tryPage(null).split('<script>')[1].split('</script>')[0];
   const run=new Function('window','document','fetch','Audio',script+
     ';return {send, setup(turn,request){localTurn=turn;requestAI=request;cloud.checked=true;available.voice=true}};');
-  return {...run(window,document,fetch,Audio),elements,played};
+  return {...run(window,document,fetch,Audio),elements,played,keys};
 }
 const story=async()=>({stage:'after_story',actions:[
   {type:'say',storyId:'en-11',text:'One plate',lang:'en'},
@@ -73,4 +74,19 @@ test('operator badge tracks playback then reports browser fallback on the next t
   await send({text:'more'});
   assert.match(elements.mode.textContent,/Browser voice.*free quota guard/);
   assert.doesNotMatch(elements.mode.textContent,/ElevenLabs/);
+});
+
+test('mood keypad displays only rating and cancel, then restores the story controls',async()=>{
+  const {setup,send,elements,keys}=playback();
+  setup(async()=>({stage:'talking',actions:[{type:'say',text:'Rate',moodPrompt:true}]}));
+  await send({text:'Mood'});
+  assert.deepEqual(keys.filter(k=>!k.hidden).map(k=>k.textContent),['1','2','3','4','5','Cancel']);
+  assert.equal(elements.keys.style.display,'flex');
+  assert.ok(elements.listenOnly.hidden);
+  setup(async()=>({stage:'talking',mood:[2],actions:[{type:'say',text:'Thanks',moodScore:2}]}));
+  await send({digit:'2'});
+  assert.equal(elements.keys.style.display,'none');
+  setup(async()=>({stage:'after_story',actions:[]}));
+  await send({text:'Just a story'});
+  assert.match(keys[4].textContent,/Practice/);
 });

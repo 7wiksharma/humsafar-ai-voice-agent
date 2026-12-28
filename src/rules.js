@@ -19,6 +19,12 @@ export const speech = {
   "encInterviewEn": "One rough interview can’t erase what you’ve learned. Try one answer again, in your own words, without the clock running.",
   "encJobHi": "दोस्तों की तारीख़ अलग है, आपकी अलग। एक काम याद कीजिए जो आज आप कर लेते हैं और छह महीने पहले मुश्किल लगता था।",
   "encJobEn": "Your friends’ timelines don’t measure your progress. Try naming one thing you can do now that felt out of reach six months ago.",
+  "injuryHi": "चोट के बाद किसी का एक बार हाल पूछना भी मायने रखता है। उस वक़्त आपको किसकी याद आई?",
+  "injuryEn": "Even a quick “How are you?” would have mattered. Was there someone you especially hoped to hear from?",
+  "reciprocityHi": "आप अक्सर दूसरों का हाल पूछते हैं। इस बार आप चाहते थे कि कोई ख़ुद आपका हाल पूछे।",
+  "reciprocityEn": "You’re usually the one who checks in. This time you wanted someone to think of you first.",
+  "encCareHi": "दूसरों की परवाह करने वाले को भी सहारे की ज़रूरत होती है। आप कह सकते हैं, “आज मुझे थोड़ी देर तुम्हारा साथ चाहिए।”",
+  "encCareEn": "You deserve the same care you give others. It’s okay to say, “I could use some company today.”",
   "encHomeHi": "आपने अभी अपने अकेलेपन को शब्द दिए। यही बात किसी अपने को एक छोटे से मैसेज में भी कह सकते हैं।",
   "encHomeEn": "You just put loneliness into words. That same sentence could be the start of a message to someone you trust.",
   "encGeneralHi": "आपने बात शुरू की, ये भी एक कदम है। अभी सबसे मुश्किल हिस्सा कौन सा है?",
@@ -105,12 +111,15 @@ export function supportIntent(text) {
   return null;
 }
 
+const overlooked = /nobody (?:even )?(?:bothered to )?(?:ask|check|show)|no one (?:asked|checked|showed)|ignored me|kisi ne nahi|किसी ने नहीं पूछा/i;
+const giving = /show(?:s|ed)? up for (?:everyone|everybody|others)|always there for|सबका साथ|sabke liye/i;
 function practicalReply(lang, history, text) {
   const hi = lang === 'hi';
   const last = history.findLast(h=>h.role==='operator' && !h.invitation)?.text;
   const choose = (first,second) => first === last ? second : first;
   // Look for the latest recognizable topic, never infer it from our own words.
   for (const detail of [text,...history.filter(h=>h.role==='caller').slice(-5).reverse().map(h=>h.text)]) {
+    if (overlooked.test(detail) || giving.test(detail)) return hi ? speech.lonely1Hi : speech.lonely1En;
     if (/interview|इंटरव्यू/i.test(detail)) return hi
       ? choose(speech.interview1Hi, speech.interview2Hi)
       : choose(speech.interview1En, speech.interview2En);
@@ -167,6 +176,7 @@ export function listeningReply(lang, text, turn, history = []) {
   if (intent === 'encourage') {
     const recent = history.filter(h=>h.role==='caller').slice(-8).map(h=>h.text).join(' ') + ' ' + text;
     const hindi = lang === 'hi';
+    if (overlooked.test(recent) || giving.test(recent)) return hindi ? speech.encCareHi : speech.encCareEn;
     if (/interview|इंटरव्यू/i.test(recent)) return hindi
       ? speech.encInterviewHi
       : speech.encInterviewEn;
@@ -181,6 +191,9 @@ export function listeningReply(lang, text, turn, history = []) {
   if (intent === 'advice' || accepted) return practicalReply(lang,history,text);
   if (intent === 'listen') return lang === 'hi' ? speech.listenHi : speech.listenEn;
   const hi = lang === 'hi';
+  if (giving.test(text)) return hi ? speech.reciprocityHi : speech.reciprocityEn;
+  if (overlooked.test(text) && /injur|hurt|चोट|chot/i.test(text))
+    return last === (hi?speech.injuryHi:speech.injuryEn) ? (hi?speech.careHi:speech.careEn) : hi?speech.injuryHi:speech.injuryEn;
   if (/(?:man+|mood) (?:khara+b|udaas)|मन खराब/i.test(text))
     return hi ? speech.moodHi : speech.moodEn;
   if (/friends?|dost|दोस्त/i.test(text) && /job|placement|नौकरी|जॉब/i.test(text))
