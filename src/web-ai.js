@@ -68,9 +68,11 @@ export function webAI(config, library, limit) {
     res.json({audio:await voice(script,true)});
   });
   router.post('/reply', async (req,res) => {
-    const {messages,lang,read,consent,talking} = req.body || {};
+    const {messages,lang,read,consent,talking,previousReply} = req.body || {};
     const stage = talking === true ? 'talking' : 'listening';
     if (consent !== true || !['hi','en'].includes(lang) || !Array.isArray(messages) ||
+        (previousReply !== undefined && (stage !== 'talking' || messages.length !== 2 ||
+          typeof previousReply !== 'string' || previousReply.length > 300 || isCrisis(previousReply))) ||
         !messages.length || messages.length > 2 ||
         messages.some(t => typeof t !== 'string' || !t.trim() || t.length>1000 || isCrisis(t))) return res.sendStatus(400);
     const today = Math.floor(Date.now()/86400000);
@@ -79,6 +81,7 @@ export function webAI(config, library, limit) {
     if (gemini && calls < 30) {
       calls++;
       const history = messages.map(text=>({role:'caller',text}));
+      if (previousReply) history.splice(1,0,{role:'operator',text:previousReply});
       const result = await gemini.decide({lang,history,turn:messages.length-1,stage,
         stories,played:[],text:messages.at(-1),allText:messages.join(' ')});
       const allowed = stage === 'talking' ? ['stay'] : messages.length === 1 ? ['ask','stay','connect'] : ['stay','connect'];

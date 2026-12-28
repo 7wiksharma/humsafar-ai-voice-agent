@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createOperator } from '../src/operator.js';
-import { createBrain } from '../src/brain.js';
+import { createBrain, parseDecision } from '../src/brain.js';
 
 const base = JSON.parse(fs.readFileSync(new URL('../data/stories.json', import.meta.url), 'utf8'));
 const freshStories = (withAudio = []) => base.map((s) => ({ ...s, hasAudio: withAudio.includes(s.id) }));
@@ -387,4 +387,35 @@ test('two vague answers never default to a layoff and a later topic wins',async(
   await op.handleUtterance('I really cannot explain');
   assert.equal(op.state.stage,'talking');
   assert.equal((await op.handleUtterance('Tell me a story about a presentation'))[1].storyId,'en-04');
+});
+
+test('polite story requests after self-doubt switch back to a Hindi comparison story',async()=>{
+  for (const request of ['Achchha AAP kahani sunao.', 'अच्छा आप कहानी सुनाइए।', 'Accha ab ek kahani suna do']) {
+    const {op}=setup();
+    await op.handleUtterance('Just talk');
+    await op.handleUtterance('Main sabse peeche rah gaya hoon');
+    const doubt=await op.handleUtterance('Mujhe lagta hai main capable nahi hu');
+    assert.match(doubt[0].text,/शक/);
+    assert.equal((await op.handleUtterance(request,'en-IN'))[1]?.storyId,'hi-13');
+  }
+});
+
+test('speech recognition variants respect a refusal and do not trigger on casual went',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('I went for a walk');
+  assert.equal(op.state.stage,'listening');
+  await op.handleUtterance('Hey Rahi, can I just went for a minute.');
+  assert.equal(op.state.stage,'talking');
+  await op.handleUtterance('Achchha aap kahani mat sunao');
+  assert.equal(op.state.stage,'talking');
+  assert.deepEqual(op.state.played,[]);
+});
+
+test('remove isolated routing labels but keep ordinary spoken uses of stay',()=>{
+  const parse=reply=>parseDecision(JSON.stringify({reply,action:'stay'}))?.reply;
+  assert.equal(parse('मैं सुन रहा हूँ, stay.'),'मैं सुन रहा हूँ');
+  assert.equal(parse('हाँ। Stay.'),'हाँ।');
+  assert.equal(parse('Stay.'),undefined);
+  assert.equal(parse('Stay with me.'),'Stay with me.');
+  assert.equal(parse('I can stay.'),'I can stay.');
 });

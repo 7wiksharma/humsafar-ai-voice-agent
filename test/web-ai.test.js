@@ -9,8 +9,8 @@ import { tryPage } from '../src/try.js';
 const scripted = {id:'en-01',tags:['work'],title:'A desk',lang:'en',text:'A small office.',demo:true};
 const settings = {ELEVENLABS_API_KEY:'fake', WEB_GEMINI_KEY:'test',WEB_GEMINI_UNBILLED:'true',LLM_MODEL:'gemini-flash'};
 const body = {messages:['A fictional day at work'],lang:'en',consent:true,read:true};
-async function fixture(t, plan, env=settings) {
-  const app = express(), urls=[];
+async function fixture(t, plan, env=settings, response={action:'connect',reply:'Here is a story.',storyId:'en-01'}) {
+  const app = express(), urls=[], payloads=[];
   app.use(webAI(loadConfig(env),[scripted,{id:'private'}],(req,res,next)=>next()));
   const server = app.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -18,15 +18,16 @@ async function fixture(t, plan, env=settings) {
   t.after(()=>{globalThis.fetch=local; server.close();});
   globalThis.fetch=async (url, options)=>{
     urls.push(url);
+    if (options.body) payloads.push(JSON.parse(options.body));
     if (url.includes('generativelanguage.googleapis.com')) return Response.json({choices:[{message:{
-      content:JSON.stringify({action:'connect',reply:'Here is a story.',storyId:'en-01'})}}]});
+      content:JSON.stringify(response)}}]});
     if (url.endsWith('/subscription')) return Response.json(plan);
     if (url.includes('text-to-speech')) return new Response('fake-bytes',{headers:{'content-type':'audio/mpeg'}});
     throw Error('unexpected URL');
   };
   const post=(path,payload)=>local('http://127.0.0.1:'+server.address().port+'/'+path,{
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
-  return {urls,post};
+  return {urls,post,payloads};
 }
 test('disabled by default, never reuses phone credentials',async t=>{
   const {urls,post}=await fixture(t,{}, {...settings,WEB_GEMINI_UNBILLED:'false',LLM_API_KEY:'phone',ELEVENLABS_API_KEY:''});
@@ -68,4 +69,26 @@ test('talk-only mode discards a model story and never synthesizes its bridge',as
   assert.equal(answer.decision,null);
   assert.equal(answer.audio,null);
   assert.equal(urls.length,1);
+});
+
+test('conversation reply is cleaned before display and synthesis',async t=>{
+  const {post,payloads}=await fixture(t,{tier:'free',character_limit:5000,character_count:0},settings,
+    {reply:'I’m listening. Stay.'});
+  const answer=await (await post('reply',{...body,talking:true})).json();
+  assert.equal(answer.reply,'I’m listening.');
+  assert.equal(answer.decision.action,'stay');
+  assert.equal(payloads.at(-1).text,answer.reply);
+  assert.doesNotMatch(payloads[0].messages[0].content,/\bstay\b/i);
+});
+
+test('previous reply is included in context and near repeats skip synthesis',async t=>{
+  const {post,payloads,urls}=await fixture(t,{},settings,
+    {reply:'It sounds like you have been carrying this quite alone.'});
+  const previousReply='It sounds like you have been carrying this alone.';
+  const answer=await (await post('reply',{...body,talking:true,previousReply,
+    messages:['Another long day','I also miss my friends']})).json();
+  assert.equal(answer.decision,null);
+  assert.equal(answer.audio,null);
+  assert.equal(urls.length,1);
+  assert.deepEqual(payloads[0].messages.at(-2),{role:'assistant',content:previousReply});
 });

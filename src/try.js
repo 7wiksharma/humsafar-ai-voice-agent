@@ -115,7 +115,9 @@ async function localTurn(body) {
       const local = mockDecide(ctx);
       if (!['listening','talking'].includes(ctx.stage) || !cloud.checked) return local;
       const messages = ctx.history.filter(h=>h.role==='caller').slice(-2).map(h=>h.text);
-      pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,talking:ctx.stage==='talking',read:!muted,consent:true});
+      const talking = ctx.stage==='talking';
+      const previousReply = talking && ctx.turn > 0 ? ctx.history.at(-2)?.text : undefined;
+      pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,talking,previousReply,read:!muted,consent:true});
       mode.textContent = pendingVoice.decision ? 'Gemini' : 'Local matching';
       return pendingVoice.decision || local;
     }}});

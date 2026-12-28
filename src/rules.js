@@ -51,6 +51,7 @@ export function preference(text) {
 
   if (/^(?:i )?(?:dont|do not) want to talk(?: right now)?$/.test(s)) return 'pause';
   const talk = [
+    /^(?:hey raa?hi )?can i (?:just )?went for a (?:minute|min|second)$/,
     /^(?:talk|vent|chat|keep listening|baat|बात|बातचीत|suno|सुनो)$/,
     /\b(?:just listen(?! to a story)|listen to me|hear me out|let me (?:finish|vent)|keep talking|not done (?:talking|yet)|more to say)\b/,
     /\b(?:just|want to|wanna|need to|can i|can we|rather) (?:talk|vent|chat)\b|\bsomeone to (?:listen|talk to)\b/,
@@ -59,12 +60,12 @@ export function preference(text) {
   ];
   if (talk.some(re=>re.test(s))) return 'talk';
 
-  const request = s.replace(/^(?:okay |ok |haan |हाँ |yes |raahi |राही |please |now |ab |अब )+/u,'').replace(/ (?:now|please)$/,'');
+  const request = s.replace(/^(?:okay |ok |haan |हाँ |yes |hey |raa?hi |राही |please |now |ab |अब |ac+h+a |achchha |अच्छा |aap |आप |tum |तुम )+/u,'').replace(/ (?:now|please)$/,'');
   const story = [
     /^(?:(?:can (?:you|i)|could you|id like to|i (?:just )?want to) )?(?:(?:tell me|play|hear|listen to) )?(?:just )?(?:a |the |another |one more )?story$/,
     /^(?:i (?:just )?want to listen|another one|one more|im ready for a story)$/,
-    /^(?:mujhe |muje |bas |sirf )?(?:ek |koi )?(?:kahaani|kahani|story)(?: sunao| suna do| sunni hai)?$/,
-    /^(?:मुझे |बस |सिर्फ़? )?(?:एक |कोई )?(?:कहानी|स्टोरी)(?: सुनाओ| सुना दो| सुननी है)?$/,
+    /^(?:mujhe |muje |bas |sirf )?(?:ek |koi )?(?:kahaani|kahani|story)(?: sunao| sunaao| suna do| sunaiye| sunni hai)?$/,
+    /^(?:मुझे |बस |सिर्फ़? )?(?:एक |कोई )?(?:कहानी|स्टोरी)(?: सुनाओ| सुनाइए| सुना दो| सुननी है)?$/,
   ];
   if (story.some(re=>re.test(request))) return 'story';
   if (/^(?:tell me|play|can i hear|can you tell me) (?:a|another) story about .+/.test(request)) return 'story';
@@ -74,6 +75,8 @@ export function preference(text) {
 export function listeningReply(lang, text, turn) {
   const hi = lang === 'hi';
   if (!turn && text.split(/\s+/).length < 9) return hi ? 'हाँ, मैं सुन रहा हूँ। जहाँ से मन करे, शुरू कीजिए।' : 'Of course. I’m listening. Start wherever you like.';
+  if (/\b(?:not (?:good|capable) enough|not capable|capable nahi|capable nhi)\b|काबिल नहीं/i.test(text))
+    return hi ? 'अपने ऊपर ये शक कब से होने लगा?' : 'When did you start doubting yourself?';
   if (turn <= 1 && /behind|pichhe|peeche|पीछे|aage nikal|आगे निकल/i.test(text))
     return hi ? 'जब लगता है कि सब आगे निकल गए हैं, तो अपने बारे में सोचना भी मुश्किल हो सकता है।' : 'It can be hard to see your own progress when everyone else seems ahead.';
   if (turn <= 1 && /nobody asked|no one asked|kisi ne nahi|किसी ने नहीं/i.test(text))
