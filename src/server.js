@@ -272,6 +272,7 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
   // Never put the admin key or destination in the browser URL.
   app.get('/call-me', (req, res) => {
     res.set(privateHeaders);
+    if (!out.enabled) return res.type('text').send('Humsafar outbound test calls are disabled.');
     res.set('Content-Security-Policy', "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -291,6 +292,7 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     }
     return adminOnly(req, res, next);
   }, async (req, res) => {
+    if (!out.enabled) return res.status(403).json({ error: 'Outbound test calls are disabled' });
     const to = String(req.query.to || req.body?.to || '').trim();
     if (!config.allowedOutbound.includes(to)) return res.status(400).json({ error: 'Number not in ALLOWED_OUTBOUND_NUMBERS' });
     if (!config.twilioAccountSid || !config.twilioAuthToken || !config.twilioNumber) {

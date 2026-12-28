@@ -29,6 +29,7 @@ before(async () => {
     DATA_DIR: dataDir,
     AUDIO_DIR: audioDir,
     ADMIN_KEY: 'admin',
+    ALLOWED_OUTBOUND_NUMBERS: '+12025550123',
     STORY_VOICE: '', // This fixture exercises the optional MP3 playback route.
     MAX_CALLS_PER_NUMBER_PER_DAY: '2',
   });
@@ -132,10 +133,12 @@ test('a full call over the WebSocket, the way ConversationRelay talks', async ()
   ws.close();
 });
 
-test('call-me only rings allowed numbers and needs the admin key', async () => {
+test('call-me is disabled even for authenticated requests to an approved number', async () => {
   assert.equal((await fetch(`${base}/call-me?key=wrong&to=%2B911234567890`, { method: 'POST' })).status, 404);
   const res = await fetch(`${base}/call-me?key=admin&to=%2B911234567890`, { method: 'POST' });
-  assert.equal(res.status, 400);
+  assert.equal(res.status, 403);
+  assert.match(await (await fetch(base+'/call-me')).text(), /disabled/);
+  assert.equal((await fetch(base+'/call-me',{method:'POST',body:new URLSearchParams({key:'admin',to:'+12025550123'})})).status,403);
 });
 
 test('private responses prevent caching and referrer leaks', async () => {
