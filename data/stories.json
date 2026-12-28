@@ -22,7 +22,7 @@
     "demo": true,
     "audio": "hi-02-naya-shehar.mp3",
     "tags": ["loneliness", "new city", "first job", "missing home"],
-    "keywords": ["alone", "lonely", "loneliness", "new city", "city", "home", "homesick", "miss", "friends", "pg", "hostel", "akela", "akeli", "akelapan", "ghar", "yaad", "shehar", "dost", "अकेला", "अकेली", "अकेलापन", "घर", "याद", "शहर", "दोस्त"],
+    "keywords": ["baat karne vaala nahi", "baat karne wala nahi", "बात करने वाला नहीं", "alone", "lonely", "loneliness", "new city", "city", "home", "homesick", "miss", "friends", "pg", "hostel", "akela", "akeli", "akelapan", "ghar", "yaad", "shehar", "dost", "अकेला", "अकेली", "अकेलापन", "घर", "याद", "शहर", "दोस्त"],
     "gist": "Alone in Pune for her first job, she found her way out of loneliness through one chai stall and one colleague.",
     "text": "Pehli naukri Pune mein lagi. Ghar se pehli baar itni door thi. PG ka chhota sa kamra, raat ko Maggi, aur roz shaam mummy ko phone. Phone pe main hamesha bolti, sab badhiya hai. Phone rakhte hi ro deti thi. Office ke paas ek chai ki tapri thi. Main roz wahin jaane lagi, kyunki kahin aur jaane ki himmat nahi thi. Teesre hafte chai wale uncle ne mera cutting bina bole hi bana ke rakh diya. Chhoti si baat thi, par us din pehli baar laga ki is shehar mein kisi ko pata hai main hoon. Phir usi tapri pe office ki ek ladki mili, woh bhi Indore se thi. Ab hum Sunday ko saath mein poha khaane jaate hain. Akelapan ek din mein nahi jaata. Par ek din aisa aaya jab mujhe ghar ki yaad aayi, aur rona nahi aaya.",
     "perspective": "चाय वाले अंकल",
@@ -37,7 +37,7 @@
     "demo": true,
     "audio": "hi-03-interview.mp3",
     "tags": ["job rejection", "interviews", "unemployment", "self-doubt"],
-    "keywords": ["interview", "interviews", "rejected", "rejection", "reject", "job", "placement", "unemployed", "naukri", "selection", "select", "kaam", "इंटरव्यू", "रिजेक्ट", "नौकरी", "प्लेसमेंट", "सिलेक्शन", "जॉब"],
+    "keywords": ["interview", "interviews", "rejected", "rejection", "reject", "job", "job lag gayi", "job lag gai", "नौकरी लग गई", "placement", "unemployed", "naukri", "selection", "select", "kaam", "इंटरव्यू", "रिजेक्ट", "नौकरी", "प्लेसमेंट", "सिलेक्शन", "जॉब"],
     "gist": "Eleven interview rejections in seven months; a notebook of every question he was asked got him through the twelfth.",
     "text": "Engineering khatam hui, aur saat mahine mein gyarah interview mein reject hua. Har baar wahi mail, we regret to inform you. Gyarahvi baar ke baad maine laptop band kar diya aur socha, shayad mujhme hi kuch kami hai. Phir ek dost ne ek simple baat boli. Jo sawaal poochhe, likh le. Maine ek purani notebook nikali aur har interview ke saare sawaal yaad karke likhe. Jo nahi aate the, unke jawab dhoondhe. Raat ko unhe zor se bol bol ke practice karta tha. Barahve interview mein unme se chaar sawaal wahi poochhe gaye. Pehli baar main ghabraya nahi. Woh naukri mil gayi. Woh notebook aaj bhi mere bag mein hai. Main use kholta nahi, bas rakhta hoon. Yaad dilane ke liye ki rejection ka matlab tum bekaar ho nahi hota. Matlab hota hai, abhi nahi.",
     "perspective": "उसके दोस्त",
@@ -330,5 +330,20 @@
     "perspective": "नेहा",
     "otherSide": "मेरी पहली मीटिंग में मैं इतनी तेज़ बोली थी कि किसी को कुछ समझ नहीं आया। उस दिन मन किया था कि कोई बीच में रोककर मुझसे एक आसान सा सवाल पूछ ले।",
     "later": "आज नेहा ने अपनी नई टीम में पहली बार प्रेज़ेंटेशन दी। शुरू करने से पहले उसका मैसेज आया। भाई, आज कोई लाइन नहीं है। ज़रूरत पड़ी तो तारीख़ पूछ लेना।"
+  },
+  {
+    "id": "hi-13",
+    "lang": "hi",
+    "title": "ग्रुप की आख़िरी फ़ोटो",
+    "demo": true,
+    "audio": "hi-13.mp3",
+    "tags": ["feeling behind", "comparison", "friends getting jobs"],
+    "keywords": ["pichhe rah", "peeche reh", "piche reh", "pichhe reh", "peeche rah", "piche rah", "aage nikal", "पीछे रह", "आगे निकल", "falling behind", "left behind"],
+    "gist": "He feels left behind as friends get jobs and avoids their group chat until a friend turns up.",
+    "spokenText": "हम चार लोग थे कॉलेज में। तीनों की नौकरी लग गई थी। ग्रुप में किसी की आईडी कार्ड वाली फ़ोटो आती, किसी की ऑफ़िस की पहली कॉफ़ी। मैं हर बार वही आग वाला इमोजी भेज देता था। फिर एक दिन मैंने ग्रुप चुप कर दिया। इतवार को नीचे से हॉर्न बजा। अमन था। बोला, पोहा खाने चलेगा? मैंने कहा, भाई, नौकरी का मत पूछना। उसने कहा, अच्छा हुआ बता दिया, ऊपर आते आते दो बार सोच चुका था कैसे पूछूँ। मुझे इतनी हँसी आई कि हेलमेट पहनना भूल गया। उस दिन ग्रुप की आख़िरी फ़ोटो हम दोनों की थी। दोनों के दाँतों में सेव फँसी थी।",
+    "text": "Hum chaar log the college mein. Teenon ki naukri lag gayi thi. Group mein kisi ki ID card waali photo aati, kisi ki office ki pehli coffee. Main har baar wahi aag waala emoji bhej deta tha. Phir ek din maine group chup kar diya. Itvaar ko neeche se horn baja. Aman tha. Bola, poha khaane chalega? Maine kaha, bhai, naukri ka mat poochhna. Usne kaha, achha hua bata diya, upar aate aate do baar soch chuka tha kaise poochhoon. Mujhe itni hansi aayi ki helmet pehenna bhool gaya. Us din group ki aakhiri photo hum dono ki thi. Dono ke daanton mein sev phansi thi.",
+    "perspective": "अमन",
+    "otherSide": "मैंने तीन बार लिखा था, भाई, कुछ हुआ क्या? फिर मिटा दिया। आख़िर में स्कूटी की चाबी उठाई। उसकी मम्मी ने ऊपर से आवाज़ दी, मेरे लिए भी एक प्लेट ले आना।",
+    "later": "अगले इतवार मैं उसके घर गया। उसने दरवाज़ा खोला और बोला, आज मेरा मन ठीक नहीं है। हम वहीं सीढ़ियों पर बैठ गए। पोहा उसकी छोटी बहन ले आई।"
   }
 ]

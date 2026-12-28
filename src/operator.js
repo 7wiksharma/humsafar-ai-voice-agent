@@ -200,7 +200,10 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
         // (e.g. it said "connect" right after a story, when the caller shared something new).
         const aiWantedStory = decision.action === 'connect' || decision.action === 'another';
         const bridge = aiWantedStory && decision.reply ? decision.reply : line(state.lang, action === 'connect' ? 'connect' : 'another');
-        return [say(bridge), ...storyActions(decision.storyId)];
+        // A direct comparison cue beats an unrelated model pick.
+        const comparison = action === 'connect' && state.lang === 'hi' &&
+          /(?:\b(?:pi(?:ch|chh)|peech)e\s+r[ae]h\s+gay[ai]|पीछे रह ग[यई]|सब आगे निकल|sab aage nikal)/iu.test(text);
+        return [say(bridge), ...storyActions(comparison ? 'hi-13' : decision.storyId)];
       }
       case 'record':
         // Speech recognition and model intent can both miss a refusal.

@@ -217,7 +217,7 @@ test('a keypad 2 received during the initial AI wait cannot authorize a later re
 });
 
 test('every demo has two distinct optional scenes in either order, without another model call', async () => {
-  assert.equal(base.length, 24);
+  assert.equal(base.length, 25);
   assert.equal(new Set(base.map(s => s.id)).size, base.length);
   assert.equal(new Set(base.flatMap(s => [s.text, s.otherSide, s.later])).size, base.length * 3);
   for (const story of base) {
@@ -294,4 +294,43 @@ test('exhausting English stories does not silently switch to Hindi', async () =>
   for(let i=1;i<count;i++) assert.equal(op.handleDtmf('1')[1].lang,'en');
   assert.equal(new Set(op.state.played).size,count);
   assert.equal(op.handleDtmf('1').some(a=>a.storyId),false);
+});
+
+test('a comparison cue overrides an unrelated recommendation and keeps Hindi on keypad', async () => {
+  const { op } = setup({brain:{decide:()=>({action:'connect',storyId:'hi-02',reply:'सुनिए।'})}});
+  const actions = await op.handleUtterance('Main sabse pichhe rah gaya hoon', 'en-IN');
+  assert.equal(actions[1].storyId, 'hi-13');
+  assert.equal(op.handleDtmf('1')[1].lang, 'hi');
+});
+
+test('fresh details after a story take priority over previous topics', async () => {
+  const { op } = setup();
+  await op.handleUtterance('Yaar pata nahi aaj');
+  for (const [text,id] of [
+    ['लगता है मैं पीछे रह गया हूँ','hi-13'],
+    ['Meri class mein sabki job lag gayi hai','hi-03'],
+    ['Hostel mein koi baat karne vaala nahi hai','hi-02'],
+    ['I got hurt yesterday playing tennis','en-12']
+  ]) assert.equal((await op.handleUtterance(text,'en-IN'))[1]?.storyId,id);
+  assert.equal((await op.handleUtterance('I understand what you mean')).length,1);
+});
+
+test('a refusal after playback does not queue another story', async () => {
+  const {op} = setup();
+  await op.handleUtterance('Just listen');
+  for (const text of ["I don't want another story", 'aur kahani nahi sunni', 'एक और कहानी नहीं सुननी']) {
+    const actions = await op.handleUtterance(text);
+    assert.deepEqual(types(actions), ['say']);
+    assert.equal(op.state.played.length, 1);
+  }
+});
+
+test('browser keypad retains detected Hindi despite initial English selector', async () => {
+  const {tryPage} = await import('../src/try.js');
+  const script = tryPage(null);
+  const turn = script.slice(script.indexOf('async function localTurn'), script.indexOf('let muted'));
+  const {op} = setup();
+  await op.handleUtterance('बस कहानी सुनाओ');
+  const local = new Function('operator','stories', "let lang='en', pendingVoice, cloud={};" + turn + ';return localTurn')(op,base);
+  assert.equal((await local({digit:'1'})).actions[1].lang, 'hi');
 });

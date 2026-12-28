@@ -1,7 +1,7 @@
 // Only story IDs and chapter names drive scenery. No text or microphone data.
 const stops = {
   en: ['falls','summit','summit','summit','falls','platform','falls','platform','platform','falls','platform','summit'],
-  hi: ['summit','platform','summit','platform','falls','platform','falls','platform','summit','falls','summit','summit'],
+  hi: ['summit','platform','summit','platform','falls','platform','falls','platform','summit','falls','summit','summit','platform'],
 };
 
 export function sceneFor(id, chapter) {
