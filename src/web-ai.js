@@ -3,7 +3,7 @@
 import express from 'express';
 import { createBrain } from './brain.js';
 import { isCrisis } from './safety.js';
-import { line } from './rules.js';
+import { line, scriptedVoice } from './rules.js';
 
 export function webAI(config, library, limit) {
   const router = express.Router();
@@ -20,40 +20,45 @@ export function webAI(config, library, limit) {
   let generating = false, pausedUntil = 0, calls = 0, day = -1;
 
   // Per-process throttles supplement provider limits. Never use them as proof of a free plan.
-  async function voice(text, narrator = false) {
-    if (!key || !text || text.length > 1800 || isCrisis(text)) return null;
+  async function voice(text, narrator = false, fixed = false) {
+    if (!key || !text || text.length > 1800 || isCrisis(text)) return {audio:null,reason:'unavailable'};
     const id = narrator ? config.webNarrator : config.webOperator;
-    if (!/^[a-zA-Z0-9]{20}$/.test(id)) return null;
+    if (!/^[a-zA-Z0-9]{20}$/.test(id)) return {audio:null,reason:'voice configuration'};
     const ref = id + text;
-    if (cache.has(ref)) return cache.get(ref);
-    if (generating || Date.now() < pausedUntil) return null;
+    if ((narrator || fixed) && cache.has(ref)) return {audio:cache.get(ref)};
+    if (generating || Date.now() < pausedUntil) return {audio:null,reason:generating?'busy':'cooldown'};
+    let reason='plan check failed';
     generating = true;
     try {
       const headers = {'xi-api-key':key};
       const check = await fetch(api+'/user/subscription', {headers, redirect:'error',signal:AbortSignal.timeout(2000)});
       if (!check.ok) throw Error();
       const s = await check.json();
+      reason='free quota guard';
       if (s.tier !== 'free' || s.can_extend_character_limit === true ||
           !Number.isSafeInteger(s.character_count) || !Number.isSafeInteger(s.character_limit) ||
           s.character_count < 0 || s.character_limit - s.character_count < text.length + 500) throw Error();
+      reason='voice request failed';
       const response = await fetch(api+'/text-to-speech/'+id, {
         method:'POST', redirect:'error', signal:AbortSignal.timeout(9000),
         headers:{...headers,'Content-Type':'application/json',Accept:'audio/mpeg'},
         body:JSON.stringify({model_id:'eleven_flash_v2_5',text}),
       });
+      if (response.status===429) reason='rate limited';
+      if (response.status===401 || response.status===403) reason='voice access denied';
       if (!response.ok || !response.headers.get('content-type')?.startsWith('audio/mpeg')) throw Error();
       const bytes = Buffer.from(await response.arrayBuffer());
-      if (!bytes.length || bytes.length > 2500000) return null;
+      if (!bytes.length || bytes.length > 2500000) return {audio:null,reason:'audio unavailable'};
       const audio = bytes.toString('base64');
       // Only cache fixed library scripts, never a Gemini response.
-      if (narrator) {
+      if (narrator || fixed) {
         if (cache.size >= 12) cache.delete(cache.keys().next().value);
         cache.set(ref,audio);
       }
-      return audio;
+      return {audio};
     } catch {
       pausedUntil = Date.now()+60000;
-      return null;
+      return {audio:null,reason};
     } finally { generating = false; }
   }
 
@@ -65,7 +70,16 @@ export function webAI(config, library, limit) {
     const story = stories.find(s => s.id === id);
     if (!story) return res.sendStatus(404);
     const script = ['otherSide','later'].includes(scene) ? story[scene] : story.spokenText || story.text;
-    res.json({audio:await voice(script,true)});
+    res.json(await voice(script,true));
+  });
+  // Look up only reviewed strings on the server. No caller text accepted here.
+  router.post('/fixed', async (req,res)=>{
+    const {key,reflection,consent}=req.body||{};
+    if(consent!==true)return res.sendStatus(400);
+    const script=typeof key==='string' && Object.hasOwn(scriptedVoice,key)
+      ? scriptedVoice[key] : stories.find(s=>s.id===reflection)?.reflection;
+    if(!script)return res.sendStatus(404);
+    res.json(await voice(script,false,true));
   });
   router.post('/reply', async (req,res) => {
     const {messages,lang,read,consent,talking,previousReply} = req.body || {};
@@ -94,7 +108,7 @@ export function webAI(config, library, limit) {
     if (stage === 'talking' && !decision) return res.json({decision:null,audio:null});
     // Never offer a public arbitrary text-to-speech endpoint.
     const reply = decision?.reply || line(lang,messages.length===1?'ask':'connect');
-    res.json({decision,reply,audio:read===true ? await voice(reply) : null});
+    res.json({decision,reply,...(read===true ? await voice(reply) : {audio:null})});
   });
   return router;
 }

@@ -528,3 +528,19 @@ test('spoken practice works after playback, back exits and safety always wins',a
   for(const key of ['5','6','9']) assert.deepEqual(op.handleDtmf(key),[]);
   assert.equal(op.handleDtmf('0').at(-1).handoff.action,'goodbye');
 });
+
+test('Hinglish career context survives several follow-ups before a story request',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just talk','en');
+  const opener=await op.handleUtterance('Aaj thoda man kharaab hai','en');
+  assert.equal(opener[0].lang,'hi');
+  await op.handleUtterance('Meri friend ki job lag gayi aur main abhi struggle kar raha hoon','en');
+  await op.handleUtterance('Unke liye khush hun lekin khud ke liye bura lagta hai','en');
+  await op.handleUtterance('Shayad main capable nahi hun','en');
+  const help=await op.handleUtterance('Bhaai ab mujhe kya karna chaahiye','en');
+  assert.match(help[0].text,/रिज़्यूमे/);
+  await op.handleUtterance('Thodi himmat do','en');
+  const story=await op.handleUtterance('Achchha aap kahani sunao','en');
+  assert.equal(story[1].storyId,'hi-13');
+  assert.equal(story[2].reflectionId,'hi-13');
+});

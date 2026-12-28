@@ -60,3 +60,17 @@ test('late narration cannot start after stop and a safety turn',async()=>{
   assert.equal(elements.repeat.hidden,true);
   assert.equal(elements.keys.style.display,'none');
 });
+
+test('operator badge tracks playback then reports browser fallback on the next turn', async()=>{
+  const {setup,send,elements,played}=playback();
+  setup(async()=>({stage:'talking',actions:[{type:'say',text:'Hello',audio:'abc',lang:'en'}]}));
+  const turn=send({text:'hello'});
+  await tick();
+  played[0].onplaying();
+  assert.match(elements.mode.textContent,/ElevenLabs/);
+  played[0].onended();await turn;
+  setup(async()=>({stage:'talking',actions:[{type:'say',text:'Next',reason:'free quota guard',lang:'en'}]}));
+  await send({text:'more'});
+  assert.match(elements.mode.textContent,/Browser voice.*free quota guard/);
+  assert.doesNotMatch(elements.mode.textContent,/ElevenLabs/);
+});

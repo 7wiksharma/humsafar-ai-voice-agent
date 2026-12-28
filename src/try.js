@@ -1,3 +1,4 @@
+import { scriptedVoice } from './rules.js';
 // /try: talk to the Humsafar operator from a phone browser, no Twilio needed.
 // Uses the browser's own speech recognition and voices (works best in Chrome on Android).
 // The real phone line uses Twilio's voices; this page is for testing the conversation.
@@ -82,6 +83,7 @@ ${demo ? `<div class="note" id="cloudChoice" hidden>
   <div id="status"></div>
 </footer>
 <script>
+const fixed = ${JSON.stringify(scriptedVoice)};
 ${demo ? `let operator, stories;
 const cloud = document.getElementById('cloud');
 const mode = document.getElementById('mode');
@@ -100,7 +102,7 @@ async function requestAI(route,body) {
       body:JSON.stringify(body),signal:AbortSignal.timeout(16500)});
     if (result.ok) return await result.json();
   } catch {}
-  return {};
+  return {reason:"network or request limit"};
 }
 async function localTurn(body) {
   pendingVoice = null;
@@ -125,7 +127,10 @@ async function localTurn(body) {
   }
   const actions = body.digit ? operator.handleDtmf(body.digit) : await operator.handleUtterance(body.text,lang);
   for (const a of actions) if (a.storyId) a.title = stories.find(s => s.id === a.storyId)?.title;
-  if (pendingVoice?.audio && pendingVoice.reply === actions[0]?.text) actions[0].audio = pendingVoice.audio;
+  if (pendingVoice?.reply && pendingVoice.reply === actions[0]?.text) {
+    actions[0].audio = pendingVoice.audio;
+    actions[0].reason = pendingVoice.reason;
+  }
   return { actions, stage:operator.state.stage, lang:operator.state.lang,
     locked:operator.state.language, mood:operator.state.mood, ghost:operator.state.ghost,slow:operator.state.slow };
 }` : 'const KEY = ' + k + ';'}
@@ -149,18 +154,24 @@ function takeTurn(){
 }
 async function narrate(a,l,token=generation) {
   if (muted) return;
-  let audio = a.audio;
-  if (!privateSession && !audio && a.storyId && typeof cloud !== 'undefined' && cloud.checked && available.voice) {
-    status('Preparing narration…');
-    audio = (await requestAI('story',{id:a.storyId,scene:a.scene})).audio;
+  let audio = a.audio, reason=a.reason;
+  const enabled = !privateSession && typeof cloud !== 'undefined' && cloud.checked && available.voice;
+  const key = Object.keys(fixed).find(k=>fixed[k]===a.text);
+  if (enabled && !audio && !reason && (a.storyId || key || a.reflectionId)) {
+    status('Preparing voice…');
+    const result = a.storyId
+      ? await requestAI('story',{id:a.storyId,scene:a.scene})
+      : await requestAI('fixed',{key,reflection:a.reflectionId,consent:true});
     if(token!==generation)return;
+    audio=result.audio;reason=result.reason;
     if(audio) a.audio=audio;
     status('');
   }
-  if (muted) return;
-  if (typeof mode !== 'undefined' && (a.storyId || audio || !mode.textContent.includes(' · '))) {
-    mode.textContent = mode.textContent.split(' · ')[0] + (audio ? ' · ElevenLabs' : ' · Browser voice');
-  }
+  if (muted || token!==generation) return;
+  const label = source=>{
+    if(typeof mode !== 'undefined') mode.textContent=mode.textContent.split(' · ')[0]+' · '+source;
+  };
+  if(!audio)label('Browser voice'+(enabled?' ('+(reason || 'local line')+')':''));
   if (audio) {
     const played = await new Promise(resolve=>{
       const player = new Audio('data:audio/mpeg;base64,'+audio);
@@ -178,12 +189,13 @@ async function narrate(a,l,token=generation) {
         resolve(ok);
       }
       finishVoice=stop;
+      player.onplaying=()=>{ if(token===generation)label('ElevenLabs'); };
       player.onended=stop;
       player.onerror=()=>done(false);
       player.play().catch(()=>done(false));
     });
     if (played || muted || token!==generation) return;
-    mode.textContent = mode.textContent.split(' · ')[0]+' · Browser voice';
+    label('Browser voice (playback blocked)');
   }
   await speak(a.text,l,!!a.storyId,a.slow || slowMode);
 }
@@ -385,9 +397,13 @@ document.getElementById('start').onclick = async () => {
   if (typeof cloud !== 'undefined') cloud.disabled=true;
   document.getElementById('call').style.display = 'none';
   document.getElementById('talk').style.display = '';
-  const hello = lang === 'hi' ? 'नमस्ते, मैं राही, हमसफ़र का ए आई ऑपरेटर। मैं डॉक्टर या थेरेपिस्ट नहीं हूँ। आज की कौन सी बात मन में रह गई?' : 'Humsafar, night shift. I’m Raahi, your AI operator, not a doctor or therapist. What stayed with you today?';
+  const hello = lang === 'hi' ? fixed.greetingHi : fixed.greetingEn;
   add('<div class="msg operator"><div class="who">Raahi</div>' + esc(hello) + '</div>');
-  await speak(hello, lang);
+  const token=++generation;
+  busy=true;
+  controls(true);
+  try { await narrate({text:hello},lang,token); }
+  finally { if(token===generation){busy=false;controls(false);} }
 };
 document.getElementById('mic').onclick = () => {
   if (!takeTurn()) { status('Waiting for the operator…'); return; }
