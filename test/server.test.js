@@ -187,7 +187,7 @@ test('public browser demo uses only local rules and scripted stories', async () 
   assert.doesNotMatch(html, /api\/try|call-me|const KEY|tel:/);
   const script = html.split('<script>')[1].split('</script>')[0];
   new Function(script);
-  for (const name of ['operator','rules','lang','matcher','safety']) {
+  for (const name of ['operator','rules','lang','matcher','safety','practice']) {
     assert.equal((await fetch(base + '/demo-lib/' + name + '.js')).status, 200);
   }
   assert.equal((await fetch(base + '/demo-lib/server.js')).status, 404);

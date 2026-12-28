@@ -488,3 +488,43 @@ test('each story has a distinct short closing in its own language',()=>{
     assert.equal(/[\u0900-\u097f]/.test(s.reflection),s.lang==='hi');
   }
 });
+
+test('each scripted story supports a practice line and closing replay without a model call',async()=>{
+  for (const story of base) {
+    let calls=0;
+    const {op,events}=setup({brain:{decide(){calls++;return {action:'connect',storyId:story.id,reply:'Listen.'}}}});
+    await op.handleUtterance('Hello',story.lang);
+    const history=op.state.history.length;
+    const prompt=op.handleDtmf('5');
+    assert.equal(op.state.stage,'practice');
+    assert.equal(prompt[0].lang,story.lang);
+    assert.ok(!op.handleDtmf('2').some(a=>a.type==='end'));
+    const line=story.lang==='hi'?'क्या दस मिनट हैं?':'Could we talk for ten minutes?';
+    const answer=await op.handleUtterance(line);
+    assert.match(answer[0].text,/question|जवाब/);
+    assert.equal(op.state.stage,'after_story');
+    assert.equal(op.state.history.length,history);
+    assert.ok(!events.some(e=>e.text===line));
+    assert.ok(!op.state.callerText.includes(line));
+    assert.equal(op.handleDtmf('6')[0].text,story.reflection);
+    assert.equal(op.handleDtmf('3')[1].scene,'otherSide');
+    assert.equal(calls,1);
+    assert.deepEqual(op.state.played,[story.id]);
+  }
+});
+
+test('spoken practice works after playback, back exits and safety always wins',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('बस कहानी सुनाओ');
+  const thought=(await op.handleUtterance('आख़िरी लाइन'))[0];
+  assert.equal(thought.text,base.find(s=>s.id==='hi-11').reflection);
+  await op.handleUtterance('पहली लाइन');
+  assert.equal(op.state.stage,'practice');
+  op.handleDtmf('9');
+  assert.equal(op.state.stage,'after_story');
+  await op.handleUtterance('Can we practice?');
+  await op.handleUtterance('I want to die');
+  assert.equal(op.state.stage,'safety');
+  for(const key of ['5','6','9']) assert.deepEqual(op.handleDtmf(key),[]);
+  assert.equal(op.handleDtmf('0').at(-1).handoff.action,'goodbye');
+});
