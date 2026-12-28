@@ -9,6 +9,7 @@
 //   GET  /live?key=...     live transcript page (for the demo video)
 //   GET  /health           quick check that the server is up
 
+import { outreach } from './outreach.js';
 import http from 'node:http';
 import express from 'express';
 import { webAI } from './web-ai.js';
@@ -31,6 +32,15 @@ import { tryPage } from './try.js';
 import { createSessions } from './sessions.js';
 
 export function createServer(config = loadConfig(), { brain, log = console } = {}) {
+  const out=outreach(config);
+  const active=new Map();
+  const totals={calls:0,ended:0,seconds:0,hi:0,en:0};
+  function closeCall(id) {
+    const current=active.get(id);
+    if(!current)return;
+    totals.ended++; totals.seconds+=Math.max(0,(Date.now()-current.start)/1000);
+    active.delete(id);
+  }
   const stories = loadStories(config.dataDir, config.audioDir);
   const store = createStore(config.dataDir);
   const injectedBrain = Boolean(brain);
@@ -44,6 +54,19 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
   const listeners = new Set();
   const recent = [];
   function onEvent(event) {
+    const id=event.callSid;
+    if(event.kind==='forget'){
+      for(let i=recent.length-1;i>=0;i--)if(recent[i].callSid===id)recent.splice(i,1);
+      out.finish(id,true);
+      for(const send of listeners)send(event);
+      return;
+    }
+    if(event.kind==='safety')out.finish(id,true);
+    if(event.kind==='call-end')closeCall(id);
+    const session=active.get(id);
+    if(session && ['hi','en'].includes(event.lang) && !session[event.lang]){
+      session[event.lang]=true; totals[event.lang]++;
+    }
     if (event.kind === 'story') store.recordPlay(event.id);
     recent.push(event);
     if (recent.length > 200) recent.shift();
@@ -64,7 +87,7 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
   // Serve only the dedicated homepage and explicitly scripted stories.
   app.use(express.static(fileURLToPath(new URL('../public/site/', import.meta.url))));
   // Public, browser-only operator. No credentials, server brain or live feed.
-  for (const name of ['operator', 'rules', 'safety', 'lang', 'matcher', 'practice']) {
+  for (const name of ['operator', 'rules', 'safety', 'lang', 'matcher', 'practice', 'companion']) {
     app.get('/demo-lib/' + name + '.js', (req, res) => res.sendFile(fileURLToPath(new URL('./' + name + '.js', import.meta.url))));
   }
   app.get('/demo', (req, res) => res.set(privateHeaders).type('html').send(tryPage(null)));
@@ -140,13 +163,58 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     // For calls Humsafar places itself (/call-me), count the person being called.
     const person = p.Direction === 'outbound-api' ? p.To : p.From;
     if (overDailyLimit(person || 'unknown')) return xml(res, limitTwiml());
+    if(p.CallSid && !active.has(p.CallSid)){
+      active.set(p.CallSid,{start:Date.now()}); totals.calls++;
+      if(active.size>1000)active.delete(active.keys().next().value);
+      out.bind(p.CallSid,person);
+    }
     if (config.voiceEngine === 'gather') return xml(res, trialGreetingTwiml(config));
     return xml(res, connectTwiml(config, GREETING.en));
   });
 
+  app.post('/missed',twilioOnly,(req,res)=>{
+    const p=req.body;
+    if(out.enabled && p.Direction==='inbound' && p.To===(config.missedNumber||config.twilioNumber) && p.CallSid)
+      out.queue('missed',p.From,Date.now()+12000);
+    return xml(res,'<Response><Reject reason="busy"/></Response>');
+  });
+  app.post('/follow/:phase/:id',twilioOnly,(req,res)=>xml(res,out.answer(req.params.id,req.params.phase,req.body)));
+  app.post('/call-status',twilioOnly,(req,res)=>{
+    if(['completed','canceled','failed','no-answer','busy'].includes(req.body.CallStatus)){
+      closeCall(req.body.CallSid); out.finish(req.body.CallSid,req.body.CallStatus!=='completed');
+      sessions.end(req.body.CallSid);
+    }
+    res.sendStatus(204);
+  });
+  app.get('/impact',adminOnly,(req,res)=>{
+    const cells=[['Calls',totals.calls],['Hindi calls',totals.hi],['English calls',totals.en],
+      ['Average completed seconds',Math.round(totals.seconds/(totals.ended||1))],
+      ['Promises marked done',out.metrics.completed],['Outbound requests submitted',out.metrics.submitted]];
+    res.type('html').send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Humsafar · Impact</title>
+    <style>body{background:#0a1026;color:#ffe2aa;max-width:900px;margin:8vh auto;padding:1rem;font:18px system-ui}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}article{padding:24px;border:1px solid #886d52;border-radius:18px;background:#181e35;color:white}strong{display:block;font:46px Georgia;color:#f3ca8b}</style>
+    <h1>Humsafar · Impact</h1><p>Since server start · Includes test calls. Languages may overlap. Completion is self-reported.</p><main>${cells.map(([title,value])=>'<article><strong>'+value+'</strong>'+title+'</article>').join('')}</main>`);
+  });
+  app.get('/gift',(req,res)=>{
+    res.set(privateHeaders);res.set('Content-Security-Policy',"default-src 'none'; form-action 'self'; frame-ancestors 'none'");
+    res.type('html').send(`<!doctype html><title>Humsafar · Gift a call</title><h1>Gift a call</h1><p>Admin only. Voice delivery ${out.enabled?'enabled. Charges apply.':'disabled.'} Schedule within seven days. No sensitive details.</p>
+    <form method="post"><label>Admin key <input type="password" name="key" required></label><label>Recipient (+country code)<input name="to" required></label><select name="lang"><option>hi</option><option>en</option></select>
+    <label>Delay in minutes<input type="number" name="minutes" min="1" max="10080"></label><textarea name="message" maxlength="160"></textarea>
+    <label><input type="checkbox" name="consent">Recipient opted in to this call</label>
+    <button name="action" value="schedule">Schedule call</button><button name="action" value="cancel">Cancel queued deliveries for number</button></form>`);
+  });
+  app.post('/gift',(req,res)=>{
+    res.set(privateHeaders);
+    const b=req.body;
+    if(!config.adminKey||b?.key!==config.adminKey)return res.sendStatus(403);
+    if(b.action==='cancel'){out.cancel(b.to);return res.sendStatus(204);}
+    const minutes=Number(b.minutes);
+    if(b.action!=='schedule'||b.consent!=='on'||!Number.isInteger(minutes)||minutes<1||
+      !out.queue('gift',b.to,Date.now()+minutes*60000,b.message,b.lang))return res.status(400).send('Not queued. Check consent, configuration, schedule and limits.');
+    res.status(202).send('Gift queued. A restart can cancel this test delivery.');
+  });
   // ---- Trial mode: each caller turn is one webhook (see twiml.js) ----
-  const sessions = createSessions({ brain: fastBrain, stories, audioUrl, onEvent });
-  const TRIAL_HINDI_START = 'बताइए, आज रात आपके मन में क्या है?';
+  const sessions = createSessions({ brain: fastBrain, stories, audioUrl, onEvent, outreach:out });
+
   const TRIAL_STILL_HERE = { en: 'I\'m still here. Take your time, and tell me when you\'re ready.', hi: 'मैं यहीं हूँ। आराम से, जब तैयार हों तब बताइए।' };
 
   app.all('/g/turn', twilioOnly, async (req, res) => {
@@ -158,11 +226,8 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     const digit = String(p.Digits || '').trim();
     const speech = String(p.SpeechResult || '').trim();
 
-    // First answer to the greeting: 1 = Hindi.
-    if (digit === '1' && op.state.history.length === 0) {
-      op.state.lang = 'hi';
-      return xml(res, trialPromptTwiml(config, TRIAL_HINDI_START, 'hi'));
-    }
+    // Seven switches languages on both voice engines.
+
 
     let actions = [];
     if (digit) actions = op.handleDtmf(digit);
@@ -196,7 +261,7 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
     if (actions.some((a) => a.type === 'end')) trySessions.end(id);
     const titles = Object.fromEntries(stories.map((st) => [st.id, st.title]));
     res.json({
-      stage: op.state.stage,
+      stage: op.state.stage, ghost:op.state.ghost, slow:op.state.slow,
       lang: op.state.lang,
       actions: actions.map((a) => (a.storyId ? { ...a, title: titles[a.storyId] } : a)),
     });
@@ -350,10 +415,11 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
       if (!ok) log.warn('[ws] WebSocket signature did not match (WS_SIGNATURE=warn, allowing).');
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      handleRelayConnection(ws, { config, brain, stories, audioUrl, onEvent, log });
+      handleRelayConnection(ws, { config, brain, stories, audioUrl, onEvent, outreach:out, log });
     });
   });
 
+  const timer=out.enabled?setInterval(()=>out.tick(),5000).unref():null;
   return {
     app,
     server,
@@ -363,6 +429,7 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
       return new Promise((resolve) => server.listen(port, () => resolve(server.address().port)));
     },
     stop() {
+      clearInterval(timer);
       for (const client of wss.clients) client.terminate();
       return new Promise((resolve) => server.close(() => resolve()));
     },

@@ -97,8 +97,8 @@ function gatherTag(config, lang, inner = '') {
     `action="${xmlEscape(config.publicBaseUrl)}/g/turn?lang=${lang}">${inner ? `\n  ${inner}\n  ` : ''}</Gather>`;
 }
 
-export const TRIAL_GREETING = 'Humsafar line, namaste. I\'m Raahi, your AI night operator. ' +
-  'Hindi mein baat karne ke liye, ek dabaiye. Or in English, just tell me what\'s on your mind tonight.';
+import { welcome } from './companion.js';
+export const TRIAL_GREETING = welcome;
 
 export function trialGreetingTwiml(config) {
   return wrap(gatherTag(config, 'en', trialSay(config, TRIAL_GREETING, 'en')));
@@ -113,7 +113,7 @@ export function trialActionsTwiml(config, actions, lang) {
   const parts = [];
   let ended = null;
   for (const a of actions) {
-    if (a.type === 'say') parts.push(trialSay(config, a.text, a.lang || lang));
+    if (a.type === 'say') parts.push(trialSay(config, a.text, a.lang || lang)+(a.slow?'  <Pause length="1"/>':''));
     else if (a.type === 'play') parts.push(`  <Play>${xmlEscape(a.url)}</Play>`);
     else if (a.type === 'end') ended = a.handoff;
   }

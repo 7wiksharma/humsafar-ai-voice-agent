@@ -82,7 +82,7 @@ export function webAI(config, library, limit) {
       calls++;
       const history = messages.map(text=>({role:'caller',text}));
       if (previousReply) history.splice(1,0,{role:'operator',text:previousReply});
-      const result = await gemini.decide({lang,history,turn:messages.length-1,stage,
+      const result = await gemini.decide({lang,history,hinglish:req.body.hinglish===true,turn:messages.length-1,stage,
         stories,played:[],text:messages.at(-1),allText:messages.join(' ')});
       const allowed = stage === 'talking' ? ['stay'] : messages.length === 1 ? ['ask','stay','connect'] : ['stay','connect'];
       if (result.ms !== undefined && allowed.includes(result.action) && result.reply &&

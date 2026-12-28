@@ -7,6 +7,8 @@
 // It knows nothing about Twilio or WebSockets, so the typing simulator and the
 // tests can drive it exactly like a real call does.
 
+import { companion, welcome } from './companion.js';
+import { mockDecide } from './rules.js';
 import { practiceCommand, opening, practiceFeedback } from './practice.js';
 import { detectLang } from './lang.js';
 import { isCrisis, HELPLINE, SAFETY_FOLLOW_UP } from './safety.js';
@@ -16,7 +18,7 @@ import { detectIntent, line, preference, listeningReply, supportIntent } from '.
 const MAX_LISTEN_TURNS = 2; // applies only to the default story search
 
 export const GREETING = {
-  en: "Humsafar line, namaste. I'm Raahi, your AI night operator. Our stories are scripted and AI voiced. Hindi or English, what stayed with you today?",
+  en: welcome,
 };
 
 const MENU = {
@@ -46,20 +48,22 @@ export function speakingMs(text) {
   return Math.round(String(text).length / 12 * 1000) + 800;
 }
 
-export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, log = console }) {
+export function createOperator({ brain, stories, audioUrl, deliver, onEvent: publish = () => {}, log = console }) {
   const state = {
     stage: 'listening', // listening | talking | practice | after_story | safety | ended
-    lang: 'en',
+    lang: 'en', mood:[], ghost:false, language:'', slow:false,
     turn: 0,           // caller turns in the current stage
     history: [],       // [{role, text}]
     callerText: [],    // everything the caller said, for matching
     played: [],
   };
 
+  const tools = companion(state,deliver);
+  const onEvent = event => { if (!state.ghost) publish(event); };
   const say = (text, lang = state.lang, invitation = false) => {
     state.history.push({ role: 'operator', text, invitation });
     onEvent({ kind: 'operator', text, lang });
-    return { type: 'say', text, lang };
+    return { type: 'say', text, lang, ...(state.slow?{slow:true}:{}) };
   };
 
   const end = (action, lastLine) => {
@@ -110,7 +114,7 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     }
     if (opening(story)) parts.push(hi ? 'बात शुरू करने की प्रैक्टिस के लिए पाँच।' : 'Five to practice a first line.');
     if (story.reflection) parts.push(hi ? 'मेरी आख़िरी बात फिर सुनने के लिए छह।' : 'Six repeats my closing thought.');
-    return [...parts, MENU[story.lang]].join(' ');
+    return [...parts, state.ghost ? (hi?'एक और कहानी के लिए एक, अलविदा के लिए शून्य।':'One for another story, zero to leave.') : MENU[story.lang]].join(' ');
   }
 
   function practiceControl(digit) {
@@ -172,19 +176,34 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     return [playback, closing];
   }
 
+  function erase(text) {
+    if (/ghost|private|घोस्ट/i.test(text)) state.ghost=true;
+    state.history.length=state.callerText.length=state.played.length=0;
+    state.turn=0; currentStory=offeredStory=lastOfferId=undefined; heard.clear(); tools.reset();
+    publish({kind:'forget'});
+    if (state.stage==='safety') return [{type:'say',lang:state.lang,text:HELPLINE[state.lang],clear:true}];
+    state.stage='listening';
+    const message=state.lang==='hi'?'इस सत्र की यादें साफ़ हैं।':'Session memory cleared.';
+    return [{type:'say',lang:state.lang,clear:true,text:message+(state.ghost?
+      (state.lang==='hi'?' ऐप में रिकॉर्डिंग और लाइव ट्रांसक्रिप्ट बंद हैं। कॉल सेवा की प्रोसेसिंग जारी है।':' App recording and live transcripts are off. Voice providers still process speech.'):'')}];
+  }
+
+  function route(text,digit=false) {
+    if (text==='9' && tools.menuOpen()) return erase('ghost mode');
+    const result=tools.route(text,digit || (tools.menuOpen() && /^[1-9]$/.test(text)));
+    if(result) offeredStory=undefined;
+    if(result==='story')return [say(line(state.lang,'connect')),...storyActions(recentMatch(state.callerText)?.id || (state.lang==='hi'?'hi-11':'en-11'))];
+    return result;
+  }
+
   async function handleUtterance(rawText, twilioLang = '') {
     const text = String(rawText || '').trim();
     if (!text || state.stage === 'ended') return [];
-    state.lang = detectLang(text, twilioLang, state.lang);
-    // Keep rehearsals out of story matching, model history and transcript events.
-    if (state.stage !== 'practice') {
-      state.history.push({ role: 'caller', text });
-      state.callerText.push(text);
-      onEvent({ kind: 'caller', text, lang: state.lang });
-    }
-
+    state.lang = state.language ? (state.language==='en'?'en':'hi') : detectLang(text, twilioLang, state.lang);
+    if (/^(?:ghost mode|private mode|forget me|forget everything|bhool jao|भूल जाओ|घोस्ट मोड)[.!?।]*$/iu.test(text)) return erase(text);
     // 1. Safety always comes first, and once triggered the call stays in safety mode.
     if (state.stage === 'safety' || isCrisis(text)) {
+      tools.reset();offeredStory=undefined;
       const first = state.stage !== 'safety';
       state.stage = 'safety';
       if (first) {
@@ -207,13 +226,23 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
       if (command) return practiceControl(command);
     }
 
+    if(/^(?:i need a helpline|helpline|help line|हेल्पलाइन|मुझे हेल्पलाइन चाहिए)[.!?।]*$/iu.test(text))return [say(HELPLINE[state.lang])];
+    if(/i (?:can.t|cannot) cope anymore|i am in severe distress|अब मुझसे सहा नहीं जा रहा|ab mujhse saha nahi ja raha/i.test(text)){
+      state.stage='talking';offeredStory=undefined;tools.reset();
+      return [say(state.lang==='hi'?'मैं सुन रहा हूँ। किसी प्रशिक्षित इंसान से बात करना चाहें तो हेल्पलाइन कहिए।':'I’m listening. If you’d like a trained person to talk to, say helpline.')];
+    }
+    const special=route(text);
+    if(special)return special;
+    state.history.push({role:'caller',text});
+    state.callerText.push(text);
+    onEvent({kind:'caller',text,lang:state.lang});
     // An invitation expires after one turn, including on a refusal or topic change.
     const offer = offeredStory;
     offeredStory = undefined;
     const accepted = offer && /^(?:yes|sure|yes please|go ahead|haan|ha|हाँ|हां|सुनाओ|sunao)(?:[ ,]+(?:sunao|सुनाओ|please))?[.!?।]*$/iu.test(text);
     const choice = accepted ? 'story' : preference(text);
     if (accepted) state.lang = offer.lang;
-    if (choice && /\b(?:baat|suno|sunao|kahani|kahaani|sunni|nahi|karu+n?|kru+n?|kaise|salah|chahiye|himmat|karo|kro|hausla)\b/i.test(text)) state.lang = 'hi';
+    if (!state.language && choice && /\b(?:baat|suno|sunao|kahani|kahaani|sunni|nahi|karu+n?|kru+n?|kaise|salah|chahiye|himmat|karo|kro|hausla)\b/i.test(text)) state.lang = 'hi';
     if (choice === 'pause') return [say(state.lang === 'hi' ? 'कोई जल्दी नहीं है। जब मन हो, बोलिए।' : 'No rush. Take your time.')];
     if (choice === 'talk' && state.stage !== 'talking') {
       state.stage = 'talking';
@@ -240,7 +269,9 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     }
 
     // 2. Ask the brain what to do next.
-    const decision = await brain.decide({
+    const decide=state.ghost?mockDecide:ctx=>brain.decide(ctx);
+    const decision = await decide({
+      hinglish:state.language==='mix',
       stage: state.stage,
       lang: state.lang,
       text,
@@ -297,6 +328,7 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
         return [say(bridge), ...storyActions(comparison ? 'hi-13' : decision.storyId)];
       }
       case 'record':
+        if(state.ghost)return [say(state.lang==='hi'?'रिकॉर्डिंग बंद है।':'Recording is off in ghost mode.')];
         // Speech recognition and model intent can both miss a refusal.
         // Only a deliberate keypad selection can hand off to Twilio Record.
         return [say(RECORD_CHOICE[state.lang])];
@@ -315,6 +347,11 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
       if (digit === '9') return finishPractice('back');
       if (digit === '5') return practiceControl('5');
       return [{type:'say',lang:state.lang,text:state.lang==='hi'?'वापस जाने के लिए नौ दबाएँ।':'Press nine to return.'}];
+    }
+    if (digit!=='0' && state.stage!=='safety') {
+      const special=route(digit,true);
+      if(special)return special;
+      if(state.ghost && digit==='2' && state.stage==='after_story')return [say(state.lang==='hi'?'रिकॉर्डिंग बंद है।':'Recording is off in ghost mode.')];
     }
     if (state.stage !== 'after_story' && digit !== '0') return [];
     onEvent({ kind: 'dtmf', digit });

@@ -46,6 +46,7 @@ export function livePage(key) {
   const src = new EventSource('/events?key=${safeKey}');
   src.onmessage = (m) => {
     const e = JSON.parse(m.data);
+    if (e.kind === 'forget') {feed.replaceChildren();return;}
     if (e.kind === 'call-start') { lamp.classList.add('on'); add('<div class="note">— line connected —</div>'); }
     if (e.kind === 'call-end') { lamp.classList.remove('on'); add('<div class="note">— line closed —</div>'); }
     if (e.kind === 'caller') add('<div class="row caller"><div class="bubble"><div class="who">Caller</div>' + esc(e.text) + '</div></div>');

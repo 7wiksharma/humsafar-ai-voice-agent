@@ -4,6 +4,7 @@
 // simple and over-cautious: a false alarm costs a few seconds, a miss costs more.
 
 const PATTERNS = [
+  /i (?:cannot|can.t) keep myself safe|i feel unsafe with myself|खुद को सुरक्षित नहीं रख|khud ko safe nahi rakh/i,
   // English
   /\bkill(ing)?\s+my\s?self\b/i,
   /\bsuicid(e|al)\b/i,

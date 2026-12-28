@@ -205,3 +205,16 @@ test('public browser demo uses only local rules and scripted stories', async () 
   assert.ok((await talk.handleUtterance('yes')).at(-1).reflection);
   assert.ok(op.handleDtmf('3').some(a => a.scene === 'otherSide'));
 });
+
+test('impact is aggregate only, outreach is dormant, new browser modules are available',async()=>{
+  assert.equal((await fetch(base+'/impact')).status,404);
+  const html=await (await fetch(base+'/impact?key=admin')).text();
+  assert.match(html,/Promises marked done/);
+  assert.doesNotMatch(html,/\+91|CA100|999999/);
+  assert.equal((await fetch(base+'/demo-lib/companion.js')).status,200);
+  assert.equal((await fetch(base+'/demo-lib/outreach.js')).status,404);
+  assert.equal((await twilioPost('/missed',{From:'+12025550123'},{sign:false})).status,403);
+  assert.match(await (await twilioPost('/missed',{Direction:'inbound',CallSid:'TEST'})).text(),/<Reject/);
+  assert.match(await (await fetch(base+'/gift')).text(),/disabled/);
+  assert.equal((await fetch(base+'/gift',{method:'POST',body:new URLSearchParams({key:'admin',action:'schedule',minutes:'3',consent:'on',message:'Hi'})})).status,400);
+});
