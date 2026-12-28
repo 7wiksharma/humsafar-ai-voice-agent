@@ -9,7 +9,7 @@
 // If the AI call fails or is too slow, we fall back to the mock answer so a caller
 // never hears silence.
 
-import { mockDecide } from './rules.js';
+import { mockDecide, supportIntent } from './rules.js';
 export { line, detectIntent, mockDecide } from './rules.js';
 import { catalogue } from './stories.js';
 
@@ -17,7 +17,7 @@ const ACTIONS = new Set(['ask', 'connect', 'another', 'record', 'goodbye', 'stay
 
 
 // ---------- AI brains ----------
-function systemPrompt({ stage, lang, stories, played, turn }) {
+function systemPrompt({ stage, lang, stories, played, turn, text }) {
   // In conversation mode the operator already knows the action. Ask only for speech.
   if (stage === 'talking') return `You are Raahi, Humsafar's AI night operator. The caller wants to talk.
 Return only JSON {"reply":"..."} with one or two short sentences to say aloud.
@@ -25,8 +25,11 @@ Use ${lang === 'hi' ? 'Hindi in Devanagari, using आप consistently' : 'conver
 For an opening like "Just talk", simply invite them to begin. No scenery or station metaphors.
 Listen to the NEW detail in the latest message. Do not repeat your previous reflection or summarize the whole conversation.
 If the words seem garbled, ask them to repeat that part. Never guess what happened or invent feelings.
-If they ask you to listen, give a brief acknowledgement. Otherwise you may ask one gentle, specific question when helpful.
-No advice, diagnosis, comparisons, judgments, stories, menus, action labels or stage directions.
+Avoid stock sympathy like "that sounds heavy", "that must be hard", "भारी लगता होगा" or "बहुत भारी". Never just paraphrase their last line.
+${supportIntent(text || '') === 'advice'
+  ? 'They asked for practical help. Give ONE specific, optional step they could try today, with sample wording if useful. If key context is missing ask one focused question instead. Do not answer with sympathy alone.'
+  : 'If they only want to vent, acknowledge briefly without questions or advice. Otherwise ask one concrete question about the new detail or offer a choice between talking and problem-solving. Do not give unsolicited advice.'}
+Never give medical, legal or financial instructions. No diagnosis, judgments, stories, menus, action labels or stage directions.
 Be honest about being AI. Do not claim to have personal experiences.`;
   return `You are Raahi, the AI night operator at Humsafar, an imaginary station where each line leads to a scripted story.
 The greeting has already introduced you. Speak like someone keeping a quiet desk on the late shift.
@@ -34,7 +37,7 @@ Notice one concrete detail the caller gave. Reflect it briefly in their own regi
 If they ask who you are, answer plainly. Never invent memories, real trains, a location, or listeners on other lines.
 Only use a station image when it fits. Never turn distress into a metaphor or give a motivational speech.
 If they want you to listen, want company or need to finish a thought, use "stay". Never interpret a story refusal as permission to play one.
-Callers tell you what they are going through. You do not give advice, fix problems or diagnose anything.
+Callers tell you what they are going through. Avoid generic sympathy and unsolicited advice. When asked for everyday suggestions, offer one concrete option using action "stay". Never diagnose or give medical, legal or financial instructions.
 Listen at their pace. When a story is welcome, choose from the Humsafar library,
 with AI narration for scripted demos. Do not claim the narrator is a real caller. You are an AI and never pretend otherwise if asked.
 
@@ -193,7 +196,10 @@ export function createBrain(config, log = console) {
           log.warn('[brain] Could not read AI answer, using fallback:', String(raw).slice(0, 120));
           return fallback;
         }
-        if (ctx.stage === 'talking' && repeatsLast(ctx.history, decision.reply)) return fallback;
+        if (ctx.stage === 'talking') {
+          const stock = /भारी|\bbha+r[iy]\b|\b(?:sounds?|feels?|must be) (?:so |really |very )?(?:heavy|hard|tough)\b/i;
+          if (decision.action !== 'stay' || stock.test(decision.reply) || repeatsLast(ctx.history, decision.reply)) return fallback;
+        }
         decision.ms = Date.now() - started;
         return decision;
       } catch (err) {

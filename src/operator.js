@@ -151,7 +151,7 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     if (/^(?:bye|good\s*bye|hang up|end (?:the )?call|alvida|अलविदा)[.!?।]*$/i.test(text)) return goodbye();
 
     const choice = preference(text);
-    if (choice && /\b(?:baat|suno|sunao|kahani|kahaani|sunni|nahi)\b/i.test(text)) state.lang = 'hi';
+    if (choice && /\b(?:baat|suno|sunao|kahani|kahaani|sunni|nahi|karu+n?|kru+n?|kaise|salah|chahiye)\b/i.test(text)) state.lang = 'hi';
     if (choice === 'pause') return [say(state.lang === 'hi' ? 'कोई जल्दी नहीं है। जब मन हो, बोलिए।' : 'No rush. Take your time.')];
     if (choice === 'talk' && state.stage !== 'talking') {
       state.stage = 'talking';
@@ -202,7 +202,7 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
         state.stage = 'talking';
         state.turn = 1;
       }
-      const reply = action === 'stay' && decision.reply ? decision.reply : listeningReply(state.lang, text, state.turn - 1);
+      const reply = action === 'stay' && decision.reply ? decision.reply : listeningReply(state.lang, text, state.turn - 1, state.history);
       return [say(reply)];
     }
     if (state.stage === 'listening') {

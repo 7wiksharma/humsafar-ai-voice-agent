@@ -419,3 +419,32 @@ test('remove isolated routing labels but keep ordinary spoken uses of stay',()=>
   assert.equal(parse('Stay with me.'),'Stay with me.');
   assert.equal(parse('I can stay.'),'I can stay.');
 });
+
+test('a practical request uses job context, then a refusal turns suggestions off',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just talk');
+  await op.handleUtterance('Mere doston ki job lag gayi hai');
+  const first=await op.handleUtterance('Main kya karu?');
+  assert.match(first[0].text,/रिज़्यूमे/);
+  const second=await op.handleUtterance('और क्या करूँ?');
+  assert.match(second[0].text,/इंटरव्यू/);
+  const stop=await op.handleUtterance('Advice nahi chahiye, bas suno');
+  assert.equal(stop[0].text,'हाँ, मैं सुन रहा हूँ।');
+  assert.deepEqual(op.state.played,[]);
+});
+
+test('English practical requests after a story get help without starting playback',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just a story');
+  const result=await op.handleUtterance('I feel lonely. What should I do?');
+  assert.match(result[0].text,/text someone/);
+  assert.equal(op.state.stage,'talking');
+  assert.equal(op.state.played.length,1);
+  assert.equal((await op.handleUtterance('I do not want advice, just listen'))[0].text,'Of course. I’m listening.');
+});
+
+test('a help request never overrides crisis handling',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('I want to die, what should I do?');
+  assert.equal(op.state.stage,'safety');
+});

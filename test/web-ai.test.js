@@ -92,3 +92,13 @@ test('previous reply is included in context and near repeats skip synthesis',asy
   assert.equal(urls.length,1);
   assert.deepEqual(payloads[0].messages.at(-2),{role:'assistant',content:previousReply});
 });
+
+test('generic sympathy is rejected before speech on an advice request',async t=>{
+  const {post,payloads,urls}=await fixture(t,{},settings,{reply:'ये सब बहुत भारी लगता होगा।'});
+  const answer=await (await post('reply',{...body,lang:'hi',talking:true,
+    messages:['मुझे नौकरी नहीं मिल रही','मैं क्या करूँ?']})).json();
+  assert.match(payloads[0].messages[0].content,/ONE specific/);
+  assert.equal(answer.decision,null);
+  assert.equal(answer.audio,null);
+  assert.equal(urls.length,1);
+});
