@@ -15,6 +15,10 @@ export function loadConfig(env = process.env) {
   // Render sets RENDER_EXTERNAL_URL automatically, so PUBLIC_BASE_URL is optional there.
   const publicBaseUrl = (env.PUBLIC_BASE_URL || env.RENDER_EXTERNAL_URL || 'http://localhost:8080').replace(/\/+$/, '');
   return {
+    missedNumber:env.MISSED_NUMBER || '',
+    enableOutreach: env.ENABLE_OUTREACH === 'true',
+    optIns: Object.fromEntries(['missed','gift','sms','check','medicine'].map(k=>[k,
+      (env['OPT_IN_'+k.toUpperCase()]||'').split(',').map(x=>x.trim()).filter(Boolean)])),
     port: int(env.PORT, 8080),
     webFreeProject: env.WEB_GEMINI_UNBILLED === 'true',
     webGeminiKey: env.WEB_GEMINI_KEY || '',

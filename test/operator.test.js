@@ -248,7 +248,7 @@ test('every demo has two distinct optional scenes in either order, without anoth
 
 test('spoken scene choices in English, Hindi and Hinglish reset for a different story', async () => {
   const { op } = setup();
-  assert.deepEqual(op.handleDtmf('3'), []);
+  assert.match(setup().op.handleDtmf('3')[1].text,/Breathe in/);
   await op.handleUtterance('board exam mein fail ho gaya');
   await op.handleUtterance('marks kam aaye');
   assert.match((await op.handleUtterance('The other side.'))[1].text, /दूसरी थैली/);

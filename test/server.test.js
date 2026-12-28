@@ -29,6 +29,7 @@ before(async () => {
     DATA_DIR: dataDir,
     AUDIO_DIR: audioDir,
     ADMIN_KEY: 'admin',
+    ALLOWED_OUTBOUND_NUMBERS: '+12025550123',
     STORY_VOICE: '', // This fixture exercises the optional MP3 playback route.
     MAX_CALLS_PER_NUMBER_PER_DAY: '2',
   });
@@ -132,10 +133,12 @@ test('a full call over the WebSocket, the way ConversationRelay talks', async ()
   ws.close();
 });
 
-test('call-me only rings allowed numbers and needs the admin key', async () => {
+test('call-me is disabled even for authenticated requests to an approved number', async () => {
   assert.equal((await fetch(`${base}/call-me?key=wrong&to=%2B911234567890`, { method: 'POST' })).status, 404);
   const res = await fetch(`${base}/call-me?key=admin&to=%2B911234567890`, { method: 'POST' });
-  assert.equal(res.status, 400);
+  assert.equal(res.status, 403);
+  assert.match(await (await fetch(base+'/call-me')).text(), /disabled/);
+  assert.equal((await fetch(base+'/call-me',{method:'POST',body:new URLSearchParams({key:'admin',to:'+12025550123'})})).status,403);
 });
 
 test('private responses prevent caching and referrer leaks', async () => {
@@ -204,4 +207,17 @@ test('public browser demo uses only local rules and scripted stories', async () 
   assert.match(offer.at(-1).text,/Want to hear/);
   assert.ok((await talk.handleUtterance('yes')).at(-1).reflection);
   assert.ok(op.handleDtmf('3').some(a => a.scene === 'otherSide'));
+});
+
+test('impact is aggregate only, outreach is dormant, new browser modules are available',async()=>{
+  assert.equal((await fetch(base+'/impact')).status,404);
+  const html=await (await fetch(base+'/impact?key=admin')).text();
+  assert.match(html,/Promises marked done/);
+  assert.doesNotMatch(html,/\+91|CA100|999999/);
+  assert.equal((await fetch(base+'/demo-lib/companion.js')).status,200);
+  assert.equal((await fetch(base+'/demo-lib/outreach.js')).status,404);
+  assert.equal((await twilioPost('/missed',{From:'+12025550123'},{sign:false})).status,403);
+  assert.match(await (await twilioPost('/missed',{Direction:'inbound',CallSid:'TEST'})).text(),/<Reject/);
+  assert.match(await (await fetch(base+'/gift')).text(),/disabled/);
+  assert.equal((await fetch(base+'/gift',{method:'POST',body:new URLSearchParams({key:'admin',action:'schedule',minutes:'3',consent:'on',message:'Hi'})})).status,400);
 });

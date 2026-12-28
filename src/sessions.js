@@ -6,7 +6,7 @@ import { createOperator } from './operator.js';
 const TTL_MS = 30 * 60 * 1000;
 const MAX_SESSIONS = 500;
 
-export function createSessions({ brain, stories, audioUrl, onEvent }) {
+export function createSessions({ brain, stories, audioUrl, onEvent, outreach }) {
   const map = new Map();
 
   function sweep(now = Date.now()) {
@@ -21,7 +21,7 @@ export function createSessions({ brain, stories, audioUrl, onEvent }) {
       if (!s) {
         const emit = (e) => onEvent({ callSid: id, at: Date.now(), ...e });
         s = {
-          operator: createOperator({ brain, stories, audioUrl, onEvent: emit }),
+          operator: createOperator({ brain, stories, audioUrl, onEvent: emit,deliver:outreach?.enabled?(...args)=>outreach.request(id,...args):undefined }),
           empties: 0,
           isNew: true,
           lastSeen: Date.now(),

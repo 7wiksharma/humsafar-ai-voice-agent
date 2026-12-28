@@ -75,7 +75,7 @@ ${demo ? `<div class="note" id="cloudChoice" hidden>
 <footer>
   <div id="call"><button id="start">${demo ? 'Start free demo' : 'Call Humsafar'}</button></div>
   <div id="talk" style="display:none">
-    ${demo ? '<div id="playback"><button id="talkOnly">Just talk</button> <button id="listenOnly">Just a story</button><button id="cut" hidden>Stop speaking</button><button id="repeat" hidden>Replay narration</button></div>' : ''}
+    ${demo ? '<div id="playback"><select id="extras" aria-label="Raahi activities" style="border:1px solid #ffda9c66;background:#181e35;color:#ffda9c;border-radius:20px;padding:7px;max-width:36%"><option value="">More · और</option><option>Breathing</option><option>Raat ki lori</option><option>Teen shukriya</option><option>Aaj ki shayari</option><option>Exam mode</option><option>Placement mode</option><option>Senior mode</option><option>Normal speed</option><option>Hinglish</option><option>Auto</option><option>Promise</option><option>Mood</option><option>Ghost mode</option><option>Bhool jao</option></select> <button id="talkOnly">Just talk</button> <button id="listenOnly">Just a story</button><button id="cut" hidden>Stop speaking</button><button id="repeat" hidden>Replay narration</button></div>' : ''}
     <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="3">3 · other side</button><button data-d="4">4 · later</button><button data-d="5">5 · Practice</button><button data-d="6">6 · Last thought</button><button data-d="9" hidden>9 · Back</button><button data-d="0">0 · goodbye</button></div>
     <div class="row"><button id="mic" aria-label="Speak">🎙</button><input id="text" placeholder="…or type here" aria-label="Message" maxlength="1000" enterkeyhint="send"><button id="send">Send</button></div>
   </div>
@@ -117,7 +117,7 @@ async function localTurn(body) {
       const messages = ctx.history.filter(h=>h.role==='caller').slice(-2).map(h=>h.text);
       const talking = ctx.stage==='talking';
       const previousReply = talking && ctx.turn > 0 ? ctx.history.at(-2)?.text : undefined;
-      pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,talking,previousReply,read:!muted,consent:true});
+      pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,talking,previousReply,hinglish:operator.state.language==='mix',read:!muted,consent:true});
       mode.textContent = pendingVoice.decision ? 'Gemini' : 'Local matching';
       return pendingVoice.decision || local;
     }}});
@@ -126,7 +126,8 @@ async function localTurn(body) {
   const actions = body.digit ? operator.handleDtmf(body.digit) : await operator.handleUtterance(body.text,lang);
   for (const a of actions) if (a.storyId) a.title = stories.find(s => s.id === a.storyId)?.title;
   if (pendingVoice?.audio && pendingVoice.reply === actions[0]?.text) actions[0].audio = pendingVoice.audio;
-  return { actions, stage:operator.state.stage, lang:operator.state.lang };
+  return { actions, stage:operator.state.stage, lang:operator.state.lang,
+    locked:operator.state.language, mood:operator.state.mood, ghost:operator.state.ghost,slow:operator.state.slow };
 }` : 'const KEY = ' + k + ';'}
 let muted = false, finishVoice;
 // A cancelled turn must not speak its pending audio or the next menu.
@@ -149,7 +150,7 @@ function takeTurn(){
 async function narrate(a,l,token=generation) {
   if (muted) return;
   let audio = a.audio;
-  if (!audio && a.storyId && typeof cloud !== 'undefined' && cloud.checked && available.voice) {
+  if (!privateSession && !audio && a.storyId && typeof cloud !== 'undefined' && cloud.checked && available.voice) {
     status('Preparing narration…');
     audio = (await requestAI('story',{id:a.storyId,scene:a.scene})).audio;
     if(token!==generation)return;
@@ -184,7 +185,7 @@ async function narrate(a,l,token=generation) {
     if (played || muted || token!==generation) return;
     mode.textContent = mode.textContent.split(' · ')[0]+' · Browser voice';
   }
-  await speak(a.text,l,!!a.storyId);
+  await speak(a.text,l,!!a.storyId,a.slow || slowMode);
 }
 function interrupt() {
   window.speechSynthesis?.cancel();
@@ -200,6 +201,7 @@ document.getElementById('mute').onclick = e => {
 window.addEventListener('pagehide', () => { muted=true; interrupt(); rec?.abort(); });
 
 const session = Math.random().toString(36).slice(2);
+let privateSession=false, slowMode=false;
 let lang = 'en', busy = false, ended = false;
 const feed = document.getElementById('feed'), statusEl = document.getElementById('status');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -208,7 +210,7 @@ const status = (t) => { statusEl.textContent = t || ''; };
 
 document.querySelectorAll('.lang button').forEach((b) => b.onclick = () => {
   lang = b.dataset.l;
-  ${demo ? 'if (operator) operator.state.lang = lang;' : ''}
+  ${demo ? 'if (operator) {operator.state.lang = lang;operator.state.language="";}' : ''}
   if(cut)document.getElementById('talkOnly').textContent=lang==='hi'?'बस बात करें':'Just talk';
   if(cut)document.getElementById('listenOnly').textContent=lang==='hi'?'बस कहानी सुनाओ':'Just a story';
   document.querySelectorAll('.lang button').forEach((x) => x.classList.toggle('on', x === b));
@@ -236,13 +238,13 @@ function pickVoice(l) {
   }
   return voices.find((x) => x.lang.startsWith(l)) || null;
 }
-function speak(text, l, story=false) {
+function speak(text, l, story=false,slow=false) {
   return new Promise((resolve) => {
     if (muted || !('speechSynthesis' in window)) return resolve();
     const u = new SpeechSynthesisUtterance(text);
     const v = pickVoice(l); if (v) u.voice = v;
     u.lang = l === 'hi' ? 'hi-IN' : 'en-IN';
-    u.rate = 0.95;
+    u.rate = slow ? 0.76 : 0.95;
     u.onstart = () => { if(finishVoice===done) window.studio?.set(story?'reading':'speaking'); };
     u.onboundary = () => window.studio?.beat();
     const timer = setTimeout(() => { if (finishVoice === done) interrupt(); }, Math.max(8000,text.length*180));
@@ -291,8 +293,8 @@ async function send(body) {
   if (busy || ended) return;
   const token=++generation;
   busy = true; window.studio?.clear(); window.studio?.set('waiting'); status('…');
-  if (body.text) add('<div class="msg caller"><div class="who">You</div>' + esc(body.text) + '</div>');
-  if (body.digit) add('<div class="note">pressed ' + esc(body.digit) + '</div>');
+  if (!privateSession && body.text) add('<div class="msg caller"><div class="who">You</div>' + esc(body.text) + '</div>');
+  if (!privateSession && body.digit) add('<div class="note">pressed ' + esc(body.digit) + '</div>');
   let data;
   try {
 ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/try?key=' + encodeURIComponent(KEY), { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ session, lang, ...body }) });
@@ -302,6 +304,25 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
 `}
   } catch (e) { window.studio?.clear(); status('Could not reach the line (' + e.message + '). The server may be waking up, try again in a minute.'); busy = false; return; }
   window.studio?.clear(); status('');
+  if(data.actions.some(a=>a.clear)){
+    feed.replaceChildren();lastStory=null;input.value='';
+  }
+  if(data.locked){
+    lang=data.lang;
+    document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
+  }
+  privateSession=!!data.ghost;
+  slowMode=!!data.slow;
+  if(cut && privateSession){
+    cloud.checked=false;
+    mode.textContent='Ghost · Browser voice';
+  }
+  if(cut)document.getElementById('extras').hidden=['ended','practice'].includes(data.stage);
+  if(data.mood?.length && !privateSession && /^(?:[1-5]|one|two|three|four|five|एक|दो|तीन|चार|पाँच)[.!।]?$/i.test(body.text||'')){
+    const scores=data.mood;
+    const points=scores.map((v,i)=>[12+i*236/Math.max(1,scores.length-1),94-v*16]);
+    add('<figure style="margin:12px 0;padding:12px;background:#17223e;border-radius:16px"><figcaption>My mood · self-rated 1–5 · '+scores.join(' → ')+'</figcaption><svg aria-label="Self-rated mood timeline" role="img" viewBox="0 0 260 94" style="width:100%;max-width:340px"><polyline fill="none" stroke="#f7c985" stroke-width="2" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#f7c985"/>').join('')+'</svg></figure>');
+  }
   window.studio?.journey(data.stage,data.actions);
   if(cut){
     document.getElementById('listenOnly').hidden=!['listening','talking'].includes(data.stage);
@@ -312,7 +333,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   const keys = document.getElementById('keys');
   for (const button of document.querySelectorAll('#keys button')) {
     const d = button.dataset.d;
-    button.hidden = practicing ? !['0','9'].includes(d) : d==='9';
+    button.hidden = practicing ? !['0','9'].includes(d) : d==='9' || (privateSession && d==='2');
     const labels = data.lang==='hi' ? {'5':'पहली लाइन','6':'आख़िरी बात','9':'वापस'} : {'5':'Practice','6':'Last thought','9':'Back'};
     if(labels[d]) button.textContent=d+' · '+labels[d];
   }
@@ -324,7 +345,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
     if(scene)lastStory=null;
     document.getElementById('keys').style.display='flex';
   }
-  controls(canPlay && !muted);
+  controls((canPlay || data.actions.some(a=>a.slow)) && !muted);
   for (const a of data.actions) {
     if(token!==generation)return;
     if (a.type === 'say' && a.storyId) {
@@ -364,7 +385,7 @@ document.getElementById('start').onclick = async () => {
   if (typeof cloud !== 'undefined') cloud.disabled=true;
   document.getElementById('call').style.display = 'none';
   document.getElementById('talk').style.display = '';
-  const hello = lang === 'hi' ? 'नमस्ते, मैं राही, हमसफ़र का ए आई नाइट ऑपरेटर। आज की कौन सी बात मन में रह गई?' : 'Humsafar, night shift. I’m Raahi, your AI operator. What stayed with you today?';
+  const hello = lang === 'hi' ? 'नमस्ते, मैं राही, हमसफ़र का ए आई ऑपरेटर। मैं डॉक्टर या थेरेपिस्ट नहीं हूँ। आज की कौन सी बात मन में रह गई?' : 'Humsafar, night shift. I’m Raahi, your AI operator, not a doctor or therapist. What stayed with you today?';
   add('<div class="msg operator"><div class="who">Raahi</div>' + esc(hello) + '</div>');
   await speak(hello, lang);
 };
@@ -383,6 +404,11 @@ document.getElementById('send').onclick = () => {
 };
 document.getElementById('keys').onclick = (e) => { const d = e.target.dataset?.d; if (d) { if(!takeTurn())return; stopListening(); send({ digit: d }); } };
 if(cut){
+  document.getElementById('extras').onchange=e=>{
+    const text=e.target.value;e.target.value='';
+    if(!text||!takeTurn())return;
+    stopListening();send({text});
+  };
   document.getElementById('talkOnly').onclick=()=>{
     if(!takeTurn())return;
     stopListening();

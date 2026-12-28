@@ -39,13 +39,13 @@ test('Render URL is picked up automatically', () => {
   assert.equal(config.publicBaseUrl, 'https://humsafar.onrender.com');
 });
 
-test('trial call: greeting gathers speech, Hindi on keypad 1, then a story, then keypad options', async () => {
+test('trial call: greeting gathers speech, Hindi on keypad 7, then a story, then keypad options', async () => {
   const greet = await post('/voice', { CallSid: 'CT1', From: '+919000000001' });
   assert.match(greet, /<Gather input="dtmf speech"/);
   assert.match(greet, /action="https:\/\/humsafar\.onrender\.com\/g\/turn\?lang=en"/);
   assert.doesNotMatch(greet, /ConversationRelay/);
 
-  const hindi = await post('/g/turn?lang=en', { CallSid: 'CT1', Digits: '1' });
+  const hindi = await post('/g/turn?lang=en', { CallSid: 'CT1', Digits: '7' });
   assert.match(hindi, /language="hi-IN"/);
   assert.match(hindi, /lang=hi"/);
 
