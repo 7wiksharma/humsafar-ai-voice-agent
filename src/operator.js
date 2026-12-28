@@ -15,7 +15,7 @@ import { detectIntent, line } from './rules.js';
 const MAX_LISTEN_TURNS = 2; // after this many caller turns we always connect a story
 
 export const GREETING = {
-  en: "Humsafar line, namaste. I'm your AI night operator. A second AI voice reads our demo stories. Hindi or English, what's on your mind tonight?",
+  en: "Humsafar line, namaste. I'm Raahi, your AI night operator. Our stories are scripted and AI voiced. Hindi or English, what stayed with you today?",
 };
 
 const MENU = {
@@ -149,6 +149,14 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
 
     // Only match standalone requests, not phrases like "my friend said goodbye".
     if (/^(?:bye|good\s*bye|hang up|end (?:the )?call|alvida|अलविदा)[.!?।]*$/i.test(text)) return goodbye();
+
+    // A caller can choose to listen without explaining their situation.
+    if (state.stage === 'listening' && /^(?:just listen|i (?:just )?want to listen|(?:please )?(?:play|tell me) a story|bas kahani sunao|बस कहानी सुनाओ|सिर्फ़? सुनना है)[.!?।]*$/iu.test(text)) {
+      const hi = state.lang === 'hi';
+      const intro = hi ? 'बिल्कुल। कुछ बताना ज़रूरी नहीं है। हमसफ़र की लाइब्रेरी से एक कहानी सुनिए।'
+        : 'Of course. No need to explain. Here’s an AI reading from the Humsafar story library.';
+      return [say(intro), ...storyActions(state.turn ? undefined : hi ? 'hi-11' : 'en-11')];
+    }
 
     // Resolve story controls locally, after the safety check and before the model.
     if (state.stage === 'after_story' && currentStory) {

@@ -1,3 +1,4 @@
+import {sceneFor, mixLevel, soundscape} from './atmosphere.js';
 // The Web Audio graph observes playback or local mic samples, never both.
 // SpeechSynthesis has no sample output. Its orb pulses on word boundaries.
 (() => {
@@ -14,14 +15,14 @@
         <canvas width="640" height="100" id="wave" aria-hidden="true"></canvas></div>
       </section>
       <section class="desk" aria-label="Browser demo">
-        <div class="bar"><small>Night operator</small><button id="restart" hidden>Start over ↻</button></div>
+        <div class="bar"><small>Raahi · Night operator</small><button id="restart" hidden>Start over ↻</button></div>
         <div class="intro">
           <h2>What’s on your<br>mind <i>tonight?</i></h2>
-          <p>Speak or type in Hindi or English. I’ll find a story for your journey.</p>
+          <p>Speak or type in Hindi or English. I’m Raahi, your AI night operator. I’ll find a story for the road.</p>
         </div>
       </section>
     </main>
-    <div class="scenes" aria-label="Change scenery"><button data-bg="platform" aria-pressed="true">Midnight</button><button data-bg="summit">Sunset</button><button data-bg="falls">Falls</button></div>`);
+    <div class="scenes" aria-label="Change scenery"><button id="auto" aria-pressed="true" title="Follow the story">Auto</button><button data-bg="platform" aria-pressed="true">Midnight</button><button data-bg="summit">Sunset</button><button data-bg="falls">Falls</button><button id="ambient" aria-pressed="false">Ambience off</button></div>`);
   const desk = document.querySelector('.desk'), intro = document.querySelector('.intro');
   const choice = byId('cloudChoice'), modeLabel = byId('mode');
   intro.append(choice);
@@ -47,15 +48,67 @@
     unlock();
   },true);
   const scenes = document.querySelectorAll('[data-bg]');
-  scenes.forEach(b=>b.onclick=()=>{
-    scenes.forEach(c=>c.setAttribute('aria-pressed',String(c===b)));
-    document.body.style.setProperty('--scene','url(/'+b.dataset.bg+'.webp)');
-  });
-
+  const auto=byId('auto'), ambient=byId('ambient');
+  let selected='platform', suggested='platform', follow=true, bed;
+  const mix={enabled:false,muted:false,blocked:false,hidden:document.hidden,phase:'idle'};
+  const adjust=()=>bed?.volume(mixLevel(mix));
+  const names={platform:'Train',summit:'Wind',falls:'Water'};
+  function paint(id){
+    selected=id;
+    document.body.style.setProperty('--scene','url(/'+id+'.webp)');
+    document.body.dataset.scene=id;
+    scenes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.bg===id)));
+    auto.setAttribute('aria-pressed',String(follow));
+    ambient.textContent=mix.enabled && mix.muted ? 'Muted' : mix.enabled ? names[id]+' on' : 'Ambience off';
+    ambient.setAttribute('aria-pressed',String(mix.enabled));
+    bed?.scene(id);
+  }
+  scenes.forEach(b=>b.onclick=()=>{follow=false;paint(b.dataset.bg)});
+  auto.onclick=()=>{follow=!follow;paint(follow?suggested:selected)};
+  ambient.onclick=()=>{
+    if(mix.blocked || mix.muted)return;
+    if(!mix.enabled){
+      unlock();
+      try {
+        if(!ac)throw Error();
+        bed ||= soundscape(ac);
+      } catch {ambient.textContent='Sound unavailable';return;}
+    }
+    mix.enabled=!mix.enabled;
+    if(!mix.enabled){ bed?.stop(); bed=null; }
+    paint(selected);
+    adjust();
+  };
+  function journey(stage,actions){
+    if(stage==='safety' || stage==='ended' || actions.some(a=>a.type==='end')){
+      mix.blocked=true;
+      mix.enabled=false;
+      adjust();
+      bed?.stop();bed=null;
+      ambient.disabled=true;
+      paint(selected);
+      return;
+    }
+    if(mix.blocked)return;
+    const clip=actions.find(a=>a.storyId);
+    if(clip){
+      suggested=sceneFor(clip.storyId,clip.scene);
+      if(follow)paint(suggested);
+    }
+  }
+  function mute(value){
+    mix.muted=value;
+    ambient.disabled=value||mix.blocked;
+    adjust();
+    if(mix.enabled)ambient.textContent=value?'Muted':names[selected]+' on';
+  }
+  document.addEventListener('visibilitychange',()=>{mix.hidden=document.hidden;adjust()});
+  window.addEventListener('pagehide',()=>{bed?.stop();bed=null;mix.enabled=false;paint(selected)});
+  paint(selected);
   let ac, analyser, source, stream, epoch=0, pulse=0, state='idle';
   const phase = byId('phase');
   const labels={idle:'Ready when you are',listening:'Listening',speaking:'Speaking',waiting:'Finding your story',reading:'Telling a story'};
-  function set(next) {state=next;phase.textContent=labels[next];}
+  function set(next) {state=next;mix.phase=next;adjust();phase.textContent=labels[next];}
   function unlock(){
     try {
       ac ||= new AudioContext();
@@ -97,7 +150,7 @@
       tap(node);
     }catch{}
   }
-  window.studio={clear,play,mic,set,unlock,beat(){pulse=1}};
+  window.studio={journey,mute,clear,play,mic,set,unlock,beat(){pulse=1}};
   window.addEventListener('pagehide',clear);
   const orb=byId('orb'),ctx=orb.querySelector('canvas').getContext('2d'),wave=byId('wave').getContext('2d');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');

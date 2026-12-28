@@ -108,3 +108,20 @@ footer{padding:0}
 #playback button:hover{background:#fff2}
 #cut:before{content:"■  "}
 #repeat:before{content:"↻  "}
+.scenes{align-items:center;flex-wrap:wrap;gap:5px clamp(8px,1.6vw,24px)}
+.scenes #ambient{border:1px solid #fff5;border-radius:20px;padding:6px 12px;min-width:100px}
+#ambient:before{display:none}
+#ambient:disabled{opacity:.55;cursor:default}
+#auto{font-weight:700}
+body[data-scene=summit] #orb{filter:hue-rotate(32deg)}
+body[data-scene=falls] #orb{filter:hue-rotate(-58deg)}
+@media(prefers-reduced-motion:no-preference){
+ #orb{transition:translate .65s ease-out,filter 1.2s}
+ body:before{transition:background-image 1.2s}
+}
+@media(max-width:820px){
+ .scenes{display:flex;padding:4px 0}
+ .scenes button{font-size:11px}
+ .scenes button:before{margin-right:4px;width:6px;height:6px}
+ .scenes #ambient{padding:5px 7px;min-width:82px}
+}
