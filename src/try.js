@@ -152,6 +152,34 @@ function takeTurn(){
   status('');
   return true;
 }
+// Fetch short prompts before the exercise so network delays never extend a hold.
+async function prepareBreath(actions,token){
+  if(muted || privateSession || typeof cloud==='undefined' || !cloud.checked || !available.voice)return;
+  status('Preparing voice…');
+  for(const a of actions){
+    if(!a.webCue || token!==generation || muted)return;
+    const key=Object.keys(fixed).find(k=>fixed[k]===a.webCue);
+    const result=key ? await requestAI('fixed',{key,consent:true}) : {};
+    if(!result.audio){
+      for(const cue of actions)cue.reason=result.reason || 'local line';
+      break;
+    }
+    a.audio=result.audio;
+  }
+  if(token===generation)status('');
+}
+function quiet(ms,token){
+  return new Promise(resolve=>{
+    if(muted || token!==generation || ms<=0)return resolve();
+    const timer=setTimeout(done,ms);
+    function done(){
+      clearTimeout(timer);
+      if(finishVoice===done)finishVoice=null;
+      resolve();
+    }
+    finishVoice=done;
+  });
+}
 async function narrate(a,l,token=generation) {
   if (muted) return;
   let audio = a.audio, reason=a.reason;
@@ -189,6 +217,7 @@ async function narrate(a,l,token=generation) {
         resolve(ok);
       }
       finishVoice=stop;
+      if(a.pauseMs!==undefined || a.webCue)player.playbackRate=0.92;
       player.onplaying=()=>{ if(token===generation)label('ElevenLabs'); };
       player.onended=stop;
       player.onerror=()=>done(false);
@@ -366,6 +395,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
     document.getElementById('keys').style.display='flex';
   }
   controls((canPlay || data.actions.some(a=>a.slow)) && !muted);
+  if(data.actions[0]?.webCue)await prepareBreath(data.actions,token);
   for (const a of data.actions) {
     if(token!==generation)return;
     if (a.type === 'say' && a.storyId) {
@@ -374,9 +404,23 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
       await narrate(a, a.lang);
     } else if (a.type === 'say') {
       // Browser controls are already visible. Let Raahi's closing thought land.
-      const spoken = a.reflection && cut ? {...a,text:a.reflection} : a;
+      const spoken = a.webCue ? {...a,text:a.webCue} : a.reflection && cut ? {...a,text:a.reflection} : a;
       add('<div class="msg operator"><div class="who">Raahi</div>' + esc(spoken.text) + '</div>');
-      await narrate(spoken, isHindiText(spoken.text) ? 'hi' : (a.lang || data.lang));
+      const until=Date.now()+(a.phaseMs || 0);
+      const showTime=()=>status(spoken.text+' · '+Math.ceil(Math.max(0,until-Date.now())/1000));
+      let ticker;
+      if(a.phaseMs && !muted){
+        showTime();
+        ticker=setInterval(()=>{if(token===generation && !muted)showTime();},250);
+      }
+      try{
+        await narrate(spoken, isHindiText(spoken.text) ? 'hi' : (a.lang || data.lang),token);
+        if(a.phaseMs)await quiet(until-Date.now(),token);
+        if(a.pauseMs)await quiet(a.pauseMs,token);
+      }finally{
+        if(ticker)clearInterval(ticker);
+        if(a.phaseMs && token===generation)status('');
+      }
     } else if (a.type === 'play') {
       add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">recording</div></div>');
       await playAudio(a.url);

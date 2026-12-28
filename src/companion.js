@@ -5,6 +5,19 @@ const poems = {
   home:['शहर नया है, चाय पुरानी। फ़ोन पे माँ की आधी कहानी। दूर सही, पर साथ तो है। दो कपों में एक सी शाम सुहानी।','A cup of tea, a distant voice. A kitchen full of familiar noise. A little home comes down the line. Your evening leaning into mine.'],
   rest:['दिन की गठरी रख दो यहीं। हर उलझन सुलझानी अभी नहीं। चाँद भी आधा निकला है। फिर भी रोशनी कुछ कम नहीं।','Fold the day and set it down. One last window lights the town. Even half a moon tonight. Has enough to lend us light.']
 };
+// Only these authored lines are eligible for shared speech caching.
+const evening={
+  hi:{
+    breath:['आराम से बैठें। गाड़ी चलाते समय नहीं। असहज लगे तो रुकें और सामान्य साँस लें।','धीरे से साँस अंदर लें।','सहज लगे तो ही रोकें।','अब धीरे से छोड़ें।'],
+    lori:['आख़िरी डिब्बे में एक बच्चा खिड़की से तारे गिन रहा था। हर मोड़ पर एक तारा पेड़ों में छुप जाता।','दादी ने उसके सिर पर हाथ फेरा। धीरे से बोलीं, बाकी कल गिन लेंगे।','उसने आँखें मूँद लीं। बाहर रात धीरे धीरे सफ़र करती रही।']
+  },
+  en:{
+    breath:['Only when resting, never while driving. Stop if uncomfortable and breathe normally.','Breathe in gently.','Hold only if comfortable.','Slowly breathe out.'],
+    lori:['In the last carriage, a child counted stars. At every bend, one slipped behind the trees.','Grandma brushed his hair back and whispered, we can count the rest tomorrow.','The child closed his eyes. Outside, the night travelled on.']
+  }
+};
+export const eveningVoice=Object.fromEntries(Object.entries(evening).flatMap(([lang,v])=>
+  [...v.breath,...v.lori].map((text,i)=>['evening_'+lang+i,text])));
 export function companion(state, deliver) {
   let activity='', count=0, promise='', request='';
   const hi=()=>state.lang==='hi';
@@ -27,11 +40,11 @@ export function companion(state, deliver) {
     switch(name) {
       case 'talk':return say('आराम से कहिए। मैं सुन रहा हूँ।','Take your time. I’m listening.');
       case 'menu':activity='menu';return say('एक शायरी, दो तीन शुक्रिया, तीन लोरी, चार परीक्षा, पाँच प्लेसमेंट, छह बुज़ुर्गों के लिए, सात मूड, आठ वादा, नौ घोस्ट मोड।','One for a poem, two for three thanks, three for a bedtime story, four for exams, five for placement, six for senior mode, seven for mood, eight for a promise, nine for ghost mode.');
-      case 'breathe':case 'lori':{
+      case 'lori':return evening[state.lang].lori.map((text,i)=>line(text,{slow:true,pauseMs:[1100,1450,0][i]}));
+      case 'breathe':{
         const cues=pick(['आराम से बैठें। गाड़ी चलाते समय नहीं। असहज लगे तो रुकें और सामान्य साँस लें।','साँस अंदर, दो, तीन, चार।','अगर सहज लगे तो रोकें, दो, तीन, चार, पाँच, छह, सात।','धीरे छोड़ें, दो, तीन, चार, पाँच, छह, सात, आठ।'],
         ['Only when resting, never while driving. Stop if uncomfortable and breathe normally.','Breathe in, two, three, four.','Hold only if comfortable, two, three, four, five, six, seven.','Breathe out, two, three, four, five, six, seven, eight.']);
-        if(name==='lori') cues.push(pick('आख़िरी डिब्बे में एक बच्चा खिड़की से तारे गिन रहा था। हर मोड़ पर एक तारा पेड़ों में छुप जाता। दादी बोलीं, बाकी कल गिन लेंगे। उसने आँखें मूँद लीं। बाहर रात धीरे धीरे सफ़र करती रही।','In the last carriage a child counted stars. At every bend one slipped behind the trees. Grandma whispered, we can count the rest tomorrow. The child closed his eyes. Outside, the night travelled on.'));
-        return cues.map(text=>line(text,{slow:true}));
+        return cues.map((text,i)=>line(text,{slow:true,webCue:evening[state.lang].breath[i],phaseMs:[0,4000,7000,8000][i]}));
       }
       case 'poem':return [line(poems[topic()][hi()?0:1],{slow:true})];
       case 'thanks':activity=name;count=0;return say('आज की एक छोटी सी अच्छी बात बताइए। चाहें तो कभी भी रुक सकते हैं।','Name one small good thing from today. You can stop at any time.');
@@ -104,7 +117,7 @@ export function companion(state, deliver) {
     const commands={
       menu:/^(?:menu|more options|मेनू|विकल्प)$/,
       breathe:/^(?:breathing|breathe|help me breathe|साँस|सांस|breathing exercise)$/,
-      lori:/^(?:raat ki lori|lori|लोरी|रात की लोरी|bedtime story)$/,
+      lori:/^(?:(?:(?:haan|हाँ|हां|yaar|raahi|please|mujhe|मुझे|एक|ek|aap|आप)[, ]+)*(?:(?:raat ki |रात की )?(?:lori|लोरी))(?: (?:sunao|suna do|sunaiye|सुना दो|सुनाओ|सुनाइए))?|(?:please |can you )?(?:tell me a |sing me a |play a )?(?:bedtime story|lullaby))$/,
       poem:/^(?:(?:aaj ki |आज की )?(?:shayari|शायरी)(?: sunao| सुनाओ)?|poem|a poem)$/,
       thanks:/^(?:teen shukriya|तीन शुक्रिया|three thanks|gratitude)$/,
       exam:/^(?:exam|jee|board|परीक्षा|एग्जाम)(?: mode| मोड)?$/,

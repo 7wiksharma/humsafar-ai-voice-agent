@@ -18,7 +18,7 @@ test('opening keypad and post-story keypad remain distinct',()=>{
   const b=op();
   assert.equal(b.handleDtmf('3').length,4);
   b.handleDtmf('8');
-  assert.equal(b.handleDtmf('3').length,5);
+  assert.equal(b.handleDtmf('3').length,3);
 });
 test('language overrides, activities, gratitude and mood are per session',async()=>{
   const a=op();
@@ -126,4 +126,21 @@ test('a mood digit after a story is a rating, never a recording or practice choi
   assert.equal(a.handleDtmf('5')[0].moodScore,5);
   assert.deepEqual(a.state.mood,[2,5]);
   assert.equal(a.state.stage,'talking');
+});
+
+test('spoken bedtime requests skip breathing and have space between lines',async()=>{
+  const a=op();
+  for(const text of ['Haan mujhe raat ki lori sunao.','मुझे लोरी सुना दो','Can you tell me a bedtime story?']){
+    const lines=await a.handleUtterance(text,'en-IN');
+    assert.deepEqual(lines.map(l=>l.pauseMs),[1100,1450,0]);
+    assert.match(lines[0].text,text.startsWith('Can')?/carriage/:/डिब्बे/);
+  }
+});
+test('web breathing uses short approved prompts and explicit durations',async()=>{
+  const {scriptedVoice}=await import('../src/rules.js');
+  for(const text of ['help me breathe','साँस']){
+    const lines=await op().handleUtterance(text);
+    assert.deepEqual(lines.map(l=>l.phaseMs),[0,4000,7000,8000]);
+    assert.ok(lines.every(l=>Object.values(scriptedVoice).includes(l.webCue)));
+  }
 });

@@ -90,3 +90,18 @@ test('mood keypad displays only rating and cancel, then restores the story contr
   await send({text:'Just a story'});
   assert.match(keys[4].textContent,/Practice/);
 });
+
+test('stop during a quiet interval cancels the remaining bedtime lines',async()=>{
+  const {setup,send,elements,played}=playback();
+  setup(async()=>({stage:'talking',actions:['first','next'].map(text=>({
+    type:'say',slow:true,text,audio:'YXVkaW8=',pauseMs:1200
+  }))}));
+  const turn=send({text:'lori'});
+  await tick();
+  assert.equal(played[0].playbackRate,0.92);
+  played[0].onended();
+  await tick();
+  elements.cut.onclick();
+  await turn;
+  assert.equal(played.length,1);
+});
