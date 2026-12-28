@@ -106,6 +106,7 @@ async function requestAI(route,body) {
 }
 async function localTurn(body) {
   pendingVoice = null;
+  if(typeof mode!=='undefined')mode.textContent='Local matching';
   cloud.disabled = true;
   if (!operator) {
     const [{createOperator}, {mockDecide}, library] = await Promise.all([
@@ -113,12 +114,13 @@ async function localTurn(body) {
       fetch('/demo-library.json').then(r => r.json())
     ]);
     stories = library;
-    operator = createOperator({stories,brain:{async decide(ctx) {
+    operator = createOperator({stories,allowRecording:false,brain:{async decide(ctx) {
       const local = mockDecide(ctx);
-      if (!['listening','talking'].includes(ctx.stage) || !cloud.checked) return local;
+      if (!['listening','talking'].includes(ctx.stage) || !cloud.checked || !available.gemini) return local;
       const messages = ctx.history.filter(h=>h.role==='caller').slice(-2).map(h=>h.text);
       const talking = ctx.stage==='talking';
-      const previousReply = talking && ctx.turn > 0 ? ctx.history.at(-2)?.text : undefined;
+      const prior=ctx.history.slice(0,-1).findLast(h=>h.role==='operator' && !h.invitation);
+      const previousReply = talking && ctx.turn > 0 && messages.length===2 && prior?.text?.length<=300 ? prior.text : undefined;
       pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,talking,previousReply,hinglish:operator.state.language==='mix',read:!muted,consent:true});
       mode.textContent = pendingVoice.decision ? 'Gemini' : 'Local matching';
       return pendingVoice.decision || local;
@@ -127,6 +129,7 @@ async function localTurn(body) {
   }
   const actions = body.digit ? operator.handleDtmf(body.digit) : await operator.handleUtterance(body.text,lang);
   for (const a of actions) if (a.storyId) a.title = stories.find(s => s.id === a.storyId)?.title;
+  if (pendingVoice?.decision && pendingVoice.reply !== actions[0]?.text) mode.textContent='Local matching';
   if (pendingVoice?.reply && pendingVoice.reply === actions[0]?.text) {
     actions[0].audio = pendingVoice.audio;
     actions[0].reason = pendingVoice.reason;
@@ -217,7 +220,7 @@ async function narrate(a,l,token=generation) {
         resolve(ok);
       }
       finishVoice=stop;
-      if(a.pauseMs!==undefined || a.webCue)player.playbackRate=0.92;
+      if(a.slow || slowMode)player.playbackRate=0.92;
       player.onplaying=()=>{ if(token===generation)label('ElevenLabs'); };
       player.onended=stop;
       player.onerror=()=>done(false);
@@ -226,7 +229,9 @@ async function narrate(a,l,token=generation) {
     if (played || muted || token!==generation) return;
     label('Browser voice (playback blocked)');
   }
-  await speak(a.text,l,!!a.storyId,a.slow || slowMode);
+  try { await speak(a.text,l,!!a.storyId,a.slow || slowMode); }
+  catch { label('Text only (voice unavailable)'); }
+  finally { if(token===generation)window.studio?.clear(); }
 }
 function interrupt() {
   window.speechSynthesis?.cancel();
@@ -236,7 +241,7 @@ document.getElementById('mute').onclick = e => {
   muted = !muted;
   window.studio?.mute(muted);
   e.target.textContent = muted ? 'Unmute' : 'Mute';
-  if (muted) interrupt();
+  if (muted) { interrupt(); if(typeof mode!=='undefined')mode.textContent=mode.textContent.split(' · ')[0]+' · Muted'; }
   if(!busy) controls(false);
 };
 window.addEventListener('pagehide', () => { muted=true; interrupt(); rec?.abort(); });
@@ -292,7 +297,8 @@ function speak(text, l, story=false,slow=false) {
     function done() { clearTimeout(timer); if (finishVoice === done) finishVoice=null; resolve(); }
     finishVoice = done;
     u.onend = u.onerror = done;
-    speechSynthesis.speak(u);
+    try { speechSynthesis.speak(u); }
+    catch (err) { clearTimeout(timer); finishVoice=null; throw err; }
   });
 }
 function playAudio(url) {
@@ -346,11 +352,15 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   } catch (e) { window.studio?.clear(); status('Could not reach the line (' + e.message + '). The server may be waking up, try again in a minute.'); busy = false; return; }
   window.studio?.clear(); status('');
   if(data.actions.some(a=>a.clear)){
-    feed.replaceChildren();lastStory=null;input.value='';
+    feed.replaceChildren();lastStory=null;document.getElementById('text').value='';
   }
   if(data.locked){
     lang=data.lang;
     document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
+    if(cut){
+      document.getElementById('talkOnly').textContent=lang==='hi'?'बस बात करें':'Just talk';
+      document.getElementById('listenOnly').textContent=lang==='hi'?'बस कहानी सुनाओ':'Just a story';
+    }
   }
   privateSession=!!data.ghost;
   slowMode=!!data.slow;
@@ -358,6 +368,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
     cloud.checked=false;
     mode.textContent='Ghost · Browser voice';
   }
+  if(cut && muted)mode.textContent=mode.textContent.split(' · ')[0]+' · Muted';
   if(cut)document.getElementById('extras').hidden=['ended','practice'].includes(data.stage);
   const rating=data.actions.some(a=>a.moodPrompt);
   if(data.mood?.length && !privateSession && data.actions.some(a=>a.moodScore)){
@@ -371,7 +382,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
     document.getElementById('talkOnly').hidden=!['listening','after_story'].includes(data.stage);
   }
   const practicing = data.stage === 'practice';
-  const canPlay = data.stage === 'after_story';
+  const canPlay = data.stage === 'after_story' && !data.actions.some(a=>a.exhausted);
   const keys = document.getElementById('keys');
   for (const button of document.querySelectorAll('#keys button')) {
     const d = button.dataset.d;
@@ -380,7 +391,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
       button.textContent=d==='9'?(data.lang==='hi'?'वापस':'Cancel'):d;
       continue;
     }
-    button.hidden = practicing ? !['0','9'].includes(d) : d==='9' || (privateSession && d==='2');
+    button.hidden = practicing ? !['0','9'].includes(d) : d==='9' || ((privateSession || cut) && d==='2');
     const defaults={'0':'goodbye','1':'another story','2':'my story','3':'other side','4':'later'};
     if(defaults[d])button.textContent=d+' · '+defaults[d];
     const labels = data.lang==='hi' ? {'5':'पहली लाइन','6':'आख़िरी बात','9':'वापस'} : {'5':'Practice','6':'Last thought','9':'Back'};
@@ -394,7 +405,9 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
     if(scene)lastStory=null;
     document.getElementById('keys').style.display='flex';
   }
-  controls((canPlay || data.actions.some(a=>a.slow)) && !muted);
+  // Permit interruption even on ordinary spoken answers. An interrupted
+  // goodbye must still end the session, so it isn't a new-turn window.
+  controls(!ended && data.stage!=='ended' && !muted);
   if(data.actions[0]?.webCue)await prepareBreath(data.actions,token);
   for (const a of data.actions) {
     if(token!==generation)return;
@@ -447,6 +460,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
 
 document.getElementById('start').onclick = async () => {
   if (ended) return location.reload();
+  if (muted && typeof mode!=='undefined') mode.textContent='Local matching · Muted';
   if (typeof cloud !== 'undefined') cloud.disabled=true;
   document.getElementById('call').style.display = 'none';
   document.getElementById('talk').style.display = '';

@@ -127,3 +127,11 @@ test('guard reports a reason without spending credits',async t=>{
   assert.equal(r.reason,'free quota guard');
   assert.equal(urls.length,1);
 });
+
+test('listening fallback spends no voice credits on an unused generic bridge',async t=>{
+  const {urls,post}=await fixture(t,{tier:'free',character_limit:10000,character_count:0},{...settings,WEB_GEMINI_UNBILLED:'false'});
+  const answer=await (await post('reply',body)).json();
+  assert.equal(answer.decision,null);
+  assert.equal(answer.audio,null);
+  assert.deepEqual(urls,[]);
+});

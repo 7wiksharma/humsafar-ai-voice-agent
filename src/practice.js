@@ -40,7 +40,7 @@ export function opening(story,attempt=0,lang=story?.lang) {
     const prompts = lang==='hi'
       ? ['इस बार अपने शब्दों में शुरू कीजिए। मैं सुन रहा हूँ।','जिससे बात करनी है, उसे सामने सोचिए। क्या कहेंगे?','बस एक लाइन में बताइए कि आपको उनसे क्या चाहिए।']
       : ['This time, try it in your own words. I’m listening.', 'Picture the person you have in mind. How would you start?', 'Try one sentence about what you need from them.'];
-    return prompts[Math.max(0,attempt-1)%prompts.length];
+    return prompts[Math.max(0,attempt-(lang===story.lang?1:0))%prompts.length];
   }
   return story.lang === 'hi'
     ? 'पहली लाइन की प्रैक्टिस करें। जैसे, “' + lines[story.id] + '” अब अपने शब्दों में बोलिए। किसी को भेजा नहीं जाएगा। वापस जाने के लिए नौ।'
@@ -64,4 +64,12 @@ export function practiceFeedback(text,lang) {
   if (/[?]|\b(?:can (?:we|you)|could (?:we|you)|would you|kya|chaloge|karoge|kar sakte)\b|क्या|करोगे|चलें|कर सकते/i.test(text))
     return hi ? 'आपने सामने वाले को जवाब देने की जगह दी। अब एक पल रुककर उन्हें बोलने दीजिए।' : 'You gave them a question they can answer. Try pausing there and letting them speak.';
   return hi ? 'पहली बात कह दी। चाहें तो अब एक छोटी सी बात जोड़िए, “दो मिनट हैं?”' : 'You got the first words out. If you want an opening question, try “Have you got two minutes?”';
+}
+
+// A public demo may request only the pre-written example or retry cue by ID.
+export const practiceVoice=Object.fromEntries(Object.keys(lines).map(id=>[
+  'opening_'+id,opening({demo:true,id,lang:id.split('-')[0]})
+]));
+for (const lang of ['hi','en']) {
+  for(let i=1;i<=3;i++) practiceVoice['retry_'+lang+i]=opening({demo:true,id:lang+'-01',lang},i);
 }

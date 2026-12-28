@@ -4,7 +4,10 @@
 // simple and over-cautious: a false alarm costs a few seconds, a miss costs more.
 
 const PATTERNS = [
-  /i (?:cannot|can.t) keep myself safe|i feel unsafe with myself|खुद को सुरक्षित नहीं रख|khud ko safe nahi rakh/i,
+  /i (?:cannot|can.t|cant|can not) keep myself safe|i feel unsafe with myself|खुद को सुरक्षित नहीं रख|khud ko safe nahi rakh/i,
+  /\b(?:i (?:do not|don'?t) want to (?:live|exist|be alive)|cutting myself|i (?:feel like|am thinking (?:of|about)) ending my life)\b/i,
+  /\b(?:jee|ji)na (?:nahi|nahin|nhi) (?:cha|hai)|\b(?:zindagi|jindagi) (?:khatm|khatam|khtm)/i,
+  /ख़?ुद को (?:नुक़सान|हानि|चोट पहुँच)|अपनी जान (?:लेना|ले लू|देना|दे दू)/,
   // English
   /\bkill(ing)?\s+my\s?self\b/i,
   /\bsuicid(e|al)\b/i,
@@ -35,7 +38,8 @@ const PATTERNS = [
 ];
 
 export function isCrisis(text = '') {
-  return PATTERNS.some((re) => re.test(text));
+  const normalized=String(text).normalize('NFC').replace(/[’‘]/g,"'").replace(/[,।.!?…\s]+/gu,' ').trim();
+  return PATTERNS.some((re) => re.test(normalized));
 }
 
 export const HELPLINE = {

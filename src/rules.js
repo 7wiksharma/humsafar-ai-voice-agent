@@ -1,3 +1,4 @@
+import { practiceVoice } from './practice.js';
 import { eveningVoice } from './companion.js';
 import { pickStory, scoreStory } from './matcher.js';
 // ---------- Lines the mock brain uses ----------
@@ -80,7 +81,7 @@ const LINES = {
   },
 };
 
-export const scriptedVoice = {...eveningVoice,...speech,...Object.fromEntries(Object.entries(LINES).flatMap(
+export const scriptedVoice = {...practiceVoice,...eveningVoice,...speech,...Object.fromEntries(Object.entries(LINES).flatMap(
   ([lang,lines])=>Object.entries(lines).map(([key,value])=>[lang+'_'+key,value])))};
 
 export function line(lang, key) {

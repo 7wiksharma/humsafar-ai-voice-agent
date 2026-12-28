@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createOperator} from '../src/operator.js';
 import {mockDecide} from '../src/rules.js';
 import {outreach} from '../src/outreach.js';
+import {tryPage} from '../src/try.js';
 import {loadConfig} from '../src/config.js';
 const stories=JSON.parse(readFileSync(new URL('../data/stories.json',import.meta.url)));
 const op=(opts={})=>createOperator({stories,brain:{decide:mockDecide},...opts});
@@ -142,5 +143,92 @@ test('web breathing uses short approved prompts and explicit durations',async()=
     const lines=await op().handleUtterance(text);
     assert.deepEqual(lines.map(l=>l.phaseMs),[0,4000,7000,8000]);
     assert.ok(lines.every(l=>Object.values(scriptedVoice).includes(l.webCue)));
+  }
+});
+
+test('switching activities abandons stale answers and pending consent',async()=>{
+  const submitted=[];
+  const a=op({deliver:(...args)=>submitted.push(args)});
+  await a.handleUtterance('Mood');
+  assert.equal((await a.handleUtterance('Raat ki lori')).length,3);
+  assert.deepEqual(a.state.mood,[]);
+  await a.handleUtterance('Promise');
+  assert.match((await a.handleUtterance('Teen shukriya'))[0].text,/one small good/);
+  assert.match((await a.handleUtterance('Placement mode'))[0].text,/résumé/);
+  assert.match((await a.handleUtterance('exam mode'))[0].text,/boards/);
+  assert.equal((await a.handleUtterance('Breathing')).length,4);
+  await a.handleUtterance('Promise');
+  await a.handleUtterance('Read a page');
+  await a.handleUtterance('SMS');
+  await a.handleUtterance('Mood');
+  assert.equal(a.handleDtmf('1')[0].moodScore,1);
+  assert.deepEqual(submitted,[]);
+});
+
+test('mood understands Roman Hindi and Hindi digits and can be cancelled',async()=>{
+  const a=op();
+  for(const [i,answer] of ['ek','२','teen','चार','paanch'].entries()){
+    await a.handleUtterance('Mood');
+    assert.equal((await a.handleUtterance(answer))[0].moodScore,i+1);
+  }
+  await a.handleUtterance('Mood');
+  a.handleDtmf('9');
+  assert.deepEqual(a.state.mood,[1,2,3,4,5]);
+  await a.handleUtterance('Mood');
+  assert.ok((await a.handleUtterance('Tell me a story.'))[1].storyId);
+});
+
+test('speech punctuation and spelling variants still stop a rehearsal before the brain',async()=>{
+  for(const phrase of ['I do not want to live','I don’t want to exist','I cant keep myself safe','mujhe jeena nhi hai','अपनी जान लेना']){
+    const a=op({brain:{decide(){assert.fail('unexpected AI request');}}});
+    a.handleDtmf('2');a.handleDtmf('5');
+    await a.handleUtterance(phrase);
+    assert.equal(a.state.stage,'safety',phrase);
+    assert.deepEqual(a.handleDtmf('2'),[]);
+    assert.ok(!(await a.handleUtterance('lori')).some(x=>x.storyId||x.pauseMs));
+  }
+});
+
+test('every library story supports chapters, practice, replay and clean exhaustion',async()=>{
+  const {scriptedVoice}=await import('../src/rules.js');
+  for(const lang of ['hi','en']){
+    const a=op();
+    await a.handleUtterance(lang==='hi'?'हिंदी':'English');
+    const seen=new Set();
+    for(const story of stories.filter(x=>x.lang===lang)){
+      const next=a.handleDtmf(seen.size?'1':'2').find(x=>x.storyId);
+      assert.equal(next.lang,lang);
+      assert.ok(!seen.has(next.storyId));
+      seen.add(next.storyId);
+      for(const d of ['3','4'])assert.equal(a.handleDtmf(d)[1].storyId,next.storyId);
+      assert.equal(a.handleDtmf('6')[0].reflectionId,next.storyId);
+      assert.ok(Object.values(scriptedVoice).includes(a.handleDtmf('5')[0].text));
+      a.handleDtmf('9');
+    }
+    assert.equal(a.handleDtmf('1').at(-1).exhausted,true);
+    assert.deepEqual([...seen].sort(),stories.filter(x=>x.lang===lang).map(x=>x.id).sort());
+  }
+});
+
+test('public demo keeps recording off even on keypad and scene menus',async()=>{
+  const a=op({allowRecording:false});
+  const story=await a.handleUtterance('Just a story');
+  assert.doesNotMatch(story.at(-1).text,/two to record/i);
+  assert.doesNotMatch(a.handleDtmf('3').at(-1).text,/two to record/i);
+  assert.match(a.handleDtmf('2')[0].text,/Recording is off/);
+  assert.equal(a.state.stage,'after_story');
+});
+
+test('all browser activities can replace an unfinished activity',async()=>{
+  const commands=Array.from(tryPage(null).matchAll(/<option>([^<]+)<\/option>/g),m=>m[1]);
+  assert.ok(commands.length>=14);
+  for(const before of ['Mood','Teen shukriya','Promise','Exam mode','Placement mode']){
+    for(const command of commands){
+      const a=op();
+      await a.handleUtterance(before,'en-IN');
+      const result=await a.handleUtterance(command,'en-IN');
+      const fresh=await op().handleUtterance(command,'en-IN');
+      assert.deepEqual(result,fresh,before+' → '+command);
+    }
   }
 });

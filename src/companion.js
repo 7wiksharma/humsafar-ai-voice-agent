@@ -66,34 +66,59 @@ export function companion(state, deliver) {
   function route(raw,digit=false){
     const s=raw.trim().toLowerCase().replace(/[.?!।,]+$/u,'');
     const say=(h,e)=>[line(pick(h,e))];
-    if(!digit && activity && /^(?:just talk|just a story|बस बात करनी है|बस कहानी सुनाओ)$/.test(s)){
+    if(!digit && activity && /^(?:just talk|just a story|tell me a story|can we just talk|kahani sunao|बस बात करनी है|बस कहानी सुनाओ|कहानी सुनाओ)$/.test(s)){
       activity=request='';
       return null;
     }
     const language=s.match(/^(?:switch to |speak |please speak |change to )?(hindi|english|hinglish|हिंदी|हिन्दी|अंग्रेज़ी|हिंग्लिश|auto)(?: please| mein| mein bolo| में बोलो| में बात करो)?$/u);
-    if(!activity && (language || (digit && s==='7' ))){
+    if(language || (!activity && digit && s==='7')){
+      activity=request='';
       const lang=language?.[1] || (hi()?'english':'hindi');
       state.language=/english|अंग्रेज़ी/.test(lang)?'en':lang==='auto'?'':/hinglish|हिंग्लिश/.test(lang)?'mix':'hi';
       state.lang=state.language==='en'?'en':state.language?'hi':state.lang;
       return [line(!state.language?'Automatic language detection is on.':state.language==='mix'?'ठीक है, अब Hinglish में बात करते हैं।':pick('जी, अब हिंदी में बात करते हैं।','Sure, let’s speak English.'))];
     }
-    if(activity && /^(?:9|cancel|stop|back|बस|रुको|bas|skip|no|nahi|नहीं)$/.test(s) && activity!=='menu'){
+    if(activity && /^(?:9|cancel|stop|back|बस|रुको|bas|skip|no|nahi|नहीं)$/.test(s) && !(activity==='menu' && s==='9')){
       activity=request='';return say('ठीक है, यहीं रुकते हैं।','Okay, we can stop here.');
     }
     if(activity==='menu' && digit) return start(['','poem','thanks','lori','exam','placement','senior','mood','promise'][+s]||'menu');
+    // A new activity replaces any incomplete prompt, including pending consent.
+    if(!digit){
+      const commands={
+        menu:/^(?:menu|more options|मेनू|विकल्प)$/,
+        breathe:/^(?:breathing|breathe|help me breathe|साँस|सांस|breathing exercise)$/,
+        lori:/^(?:(?:(?:haan|हाँ|हां|yaar|raahi|please|mujhe|मुझे|एक|ek|aap|आप)[, ]+)*(?:(?:raat ki |रात की )?(?:lori|लोरी))(?: (?:sunao|suna do|sunaiye|सुना दो|सुनाओ|सुनाइए))?|(?:please |can you )?(?:tell me a |sing me a |play a )?(?:bedtime story|lullaby))$/,
+        poem:/^(?:(?:aaj ki |आज की )?(?:shayari|शायरी)(?: sunao| सुनाओ)?|poem|a poem)$/,
+        thanks:/^(?:teen shukriya|तीन शुक्रिया|three thanks|gratitude)$/,
+        exam:/^(?:exam|jee|board|परीक्षा|एग्जाम)(?: mode| मोड)?$/,
+        placement:/^(?:placement|प्लेसमेंट)(?: mode| मोड)?$/,
+        senior:/^(?:senior|dadi dada|dadi-dada|दादी दादा)(?: mode| मोड)?$/,
+        promise:/^(?:promise|one small promise|vaada|वादा)$/,
+        sms:/^(?:sms|text my promise|एसएमएस)$/,
+        check:/^(?:check in|check-in|kal ka check.in|चेक इन)$/,
+        medicine:/^(?:medicine reminder|reminder|रिमाइंडर)$/,
+        mood:/^(?:mood|mood check|मूड)$/
+      };
+      const name=Object.keys(commands).find(k=>commands[k].test(s));
+      if(name)return start(name);
+      if(/^(?:normal speed|सामान्य गति)$/.test(s)){activity=request='';state.slow=false;return say('ठीक है।','Normal speed.');}
+    }
     if(activity==='confirm'){
       const ok=digit && s==='1' && deliver?.(request,promise,state.lang);
       activity=request='';
       return ok?say('अनुरोध रख लिया है।','Your request is queued.'):say('कोई अनुरोध दर्ज नहीं हुआ।','Nothing was scheduled.');
     }
     if(activity==='mood'){
-      const n=Number(s)||['','one','two','three','four','five'].indexOf(s);
-      const v=n>0?n:['','एक','दो','तीन','चार','पाँच'].indexOf(s);
+      const names=[['1','१','one','ek','एक'],['2','२','two','do','दो'],['3','३','three','teen','तीन'],['4','४','four','chaar','char','चार'],['5','५','five','paanch','panch','पांच','पाँच']];
+      const v=names.findIndex(group=>group.includes(s))+1;
       if(!Number.isInteger(v)||v<1||v>5)return start('mood');
       state.mood=[...state.mood.slice(-11),v];activity='';
       if(v===1)return [line(pick('मैं सुन रहा हूँ। किसी प्रशिक्षित इंसान से बात करना चाहें तो हेल्पलाइन कहिए।','I’m listening. Say helpline if you’d like support from a trained person.'),{moodScore:v})];
       return [line(pick('आपने '+v+' चुना। ये सिर्फ़ आपका अपना अनुभव है।','You chose '+v+'. This is your own reflection.'),{moodScore:v})];
     }
+    // Never interpret an unrelated digit as a request to start a story.
+    if(digit && ['promise','thanks','exam','placement'].includes(activity))
+      return say('बोलकर जवाब दें या नौ दबाकर वापस जाएँ।','Answer aloud, or press nine to go back.');
     if(activity==='promise' && !digit){
       if(raw.length>120)return say('कृपया वादा १२० अक्षरों में रखें।','Please keep it under 120 characters.');
       promise=raw.trim().slice(0,120);activity='';
@@ -114,25 +139,8 @@ export function companion(state, deliver) {
       return start(({1:'talk',3:'breathe',8:'menu'})[s]);
     }
     if(digit)return null;
-    const commands={
-      menu:/^(?:menu|more options|मेनू|विकल्प)$/,
-      breathe:/^(?:breathing|breathe|help me breathe|साँस|सांस|breathing exercise)$/,
-      lori:/^(?:(?:(?:haan|हाँ|हां|yaar|raahi|please|mujhe|मुझे|एक|ek|aap|आप)[, ]+)*(?:(?:raat ki |रात की )?(?:lori|लोरी))(?: (?:sunao|suna do|sunaiye|सुना दो|सुनाओ|सुनाइए))?|(?:please |can you )?(?:tell me a |sing me a |play a )?(?:bedtime story|lullaby))$/,
-      poem:/^(?:(?:aaj ki |आज की )?(?:shayari|शायरी)(?: sunao| सुनाओ)?|poem|a poem)$/,
-      thanks:/^(?:teen shukriya|तीन शुक्रिया|three thanks|gratitude)$/,
-      exam:/^(?:exam|jee|board|परीक्षा|एग्जाम)(?: mode| मोड)?$/,
-      placement:/^(?:placement|प्लेसमेंट)(?: mode| मोड)?$/,
-      senior:/^(?:senior|dadi dada|dadi-dada|दादी दादा)(?: mode| मोड)?$/,
-      promise:/^(?:promise|one small promise|vaada|वादा)$/,
-      sms:/^(?:sms|text my promise|एसएमएस)$/,
-      check:/^(?:check in|check-in|kal ka check.in|चेक इन)$/,
-      medicine:/^(?:medicine reminder|reminder|रिमाइंडर)$/,
-      mood:/^(?:mood|mood check|मूड)$/
-    };
-    const name=Object.keys(commands).find(k=>commands[k].test(s));
-    if(name)return start(name);
     if(activity==='menu')activity='';
-    if(/^(?:normal speed|सामान्य गति)$/.test(s)){state.slow=false;return say('ठीक है।','Normal speed.');}
+
     return null;
   }
   return {route,reset,menuOpen:()=>activity==="menu"};

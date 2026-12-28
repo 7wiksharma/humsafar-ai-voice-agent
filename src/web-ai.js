@@ -3,7 +3,7 @@
 import express from 'express';
 import { createBrain } from './brain.js';
 import { isCrisis } from './safety.js';
-import { line, scriptedVoice } from './rules.js';
+import { scriptedVoice } from './rules.js';
 
 export function webAI(config, library, limit) {
   const router = express.Router();
@@ -105,9 +105,11 @@ export function webAI(config, library, limit) {
           storyId:stories.find(s=>s.id===result.storyId)?.id};
       }
     }
-    if (stage === 'talking' && !decision) return res.json({decision:null,audio:null});
+    // The local operator chooses its own exact line. Synthesizing a guessed
+    // bridge here can spend credits on speech the browser never plays.
+    if (!decision) return res.json({decision:null,audio:null});
     // Never offer a public arbitrary text-to-speech endpoint.
-    const reply = decision?.reply || line(lang,messages.length===1?'ask':'connect');
+    const reply = decision.reply;
     res.json({decision,reply,...(read===true ? await voice(reply) : {audio:null})});
   });
   return router;
