@@ -103,3 +103,8 @@ footer{padding:0}
  #orb{width:min(36vw,52vh)}
  #wave{width:240px}
 }
+#playback{text-align:right}
+#playback button{background:transparent;color:var(--gold);border:1px solid #ffda9c66;padding:7px 14px;border-radius:30px;margin:0 0 10px;font:14px Arial}
+#playback button:hover{background:#fff2}
+#cut:before{content:"■  "}
+#repeat:before{content:"↻  "}

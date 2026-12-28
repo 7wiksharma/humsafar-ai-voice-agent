@@ -276,5 +276,59 @@
     "perspective": "the tea lady",
     "otherSide": "She always bought two teas. By the time she got to hers it was cold. That morning I did the whole round and brought her cup last. She noticed.",
     "later": "Dad's home now. Yesterday I took him back for a checkup. The tea lady spotted us from the lift. She pointed at her neck and raised her eyebrows. I gave her two thumbs up."
+  },
+  {
+    "id": "en-11",
+    "lang": "en",
+    "title": "One plate, two spoons",
+    "demo": true,
+    "audio": "en-11.mp3",
+    "tags": ["homesickness", "loneliness", "moving to a new city"],
+    "keywords": ["new city", "moved", "homesick", "homesickness", "lonely", "loneliness", "alone", "miss home", "miss my family", "away from home", "new town"],
+    "text": "My first Sunday in Indore, I ordered poha and asked for two spoons. Habit. Back home my sister would say she wasn't hungry and eat half of mine. I stood there holding that extra spoon and, honestly, I nearly cried. Then my phone rang. It was her. She'd called to ask where I'd put the TV remote. We spent eleven minutes looking for it on video. Under the sofa, behind the cushions, even in the fridge. By the time we found it, I'd finished the whole plate. First time in my life.",
+    "perspective": "his sister",
+    "otherSide": "I'd found the remote before I called. I actually had it in my hand. Then he said, show me under the sofa, and I thought, well, I can give him a tour.",
+    "later": "She came to visit last month. We went to the same stall. I ordered two plates. She took a bite out of mine and said, yours tastes better."
+  },
+  {
+    "id": "hi-11",
+    "lang": "hi",
+    "title": "नीले ढक्कन वाला डिब्बा",
+    "demo": true,
+    "audio": "hi-11.mp3",
+    "tags": ["injury", "feeling overlooked", "no one checked in"],
+    "keywords": ["injured", "injury", "hurt myself accidentally", "got hurt", "no one checked", "nobody asked", "chot", "pair", "चोट", "मोच", "पैर", "किसी ने नहीं पूछा"],
+    "spokenText": "सीढ़ियों से उतरते वक़्त पैर मुड़ गया था। ऑफिस के ग्रुप में लिखा कि आज नहीं आ पाऊँगी। तीन लोगों ने पूछा, कल वाली फ़ाइल कहाँ है? एक ने भी नहीं पूछा कि चल पा रही हूँ या नहीं। शाम को दरवाज़ा बजा। सामने वाली आंटी थीं। बोलीं, नीले ढक्कन वाला डिब्बा है तुम्हारे पास? मैंने कहा, आंटी, अभी उठना मुश्किल है। बोलीं, अच्छा, तो मैं अंदर आ जाऊँ? उन्होंने डिब्बा ढूँढा, उसमें मेरे लिए खिचड़ी निकाली और वहीं बैठकर अपना सीरियल देखने लगीं। दो बार मुझे भी समझाया कि असली बहू कौन है।",
+    "text": "Seedhiyon se utarte waqt pair mud gaya tha. Office ke group mein likha ki aaj nahi aa paungi. Teen logon ne poochha, kal wali file kahaan hai? Ek ne bhi nahi poochha ki chal paa rahi hoon ya nahi. Shaam ko darwaaza baja. Saamne wali aunty ne neele dhakkan wala dabba maanga. Maine kaha, abhi uthna mushkil hai. Boli, toh main andar aa jaaun? Unhone dabba dhoondha, usmein mere liye khichdi nikaali aur wahin baithkar apna serial dekhne lagin. Do baar mujhe bhi samjhaya ki asli bahu kaun hai.",
+    "perspective": "सामने वाली आंटी",
+    "otherSide": "डिब्बा तो मेरे घर पे था। पर ये लड़की हर बार दरवाज़े से ही बोल देती थी, आंटी मैं ठीक हूँ। उस दिन मैंने सोचा, पहले अंदर जाने का कोई बहाना ढूँढती हूँ।",
+    "later": "अब पैर बिल्कुल ठीक है। रात के साढ़े आठ बजते ही आंटी की आवाज़ आती है, जल्दी आ, आज सबको सच पता चलने वाला है। तीन महीने हो गए। अभी तक किसी को पता नहीं चला।"
+  },
+  {
+    "id": "en-12",
+    "lang": "en",
+    "title": "The heavy end",
+    "demo": true,
+    "audio": "en-12.mp3",
+    "tags": ["injury", "feeling forgotten", "needing help"],
+    "keywords": ["injured", "injury", "got hurt", "no one checked", "nobody asked", "hurt yesterday", "accident", "sprain", "broken arm", "no one helped"],
+    "text": "The day after I broke my wrist, I stood outside my flat with a bag of groceries. I could carry the bag. I could turn the key. I couldn't do both. And I was so angry. Everybody at work had signed my cast. Nobody had asked if I needed a hand getting home. Then a kid from upstairs came down. He looked at me and said, I'll take the heavy end. It was a cloth bag with two handles. We each took one and walked about four feet into my kitchen.",
+    "perspective": "the kid upstairs",
+    "otherSide": "I was hoping he'd let me sign the plaster. All I had was a green sketch pen. He gave me the whole bit from his thumb to his elbow. I drew a crocodile.",
+    "later": "They took the cast off on Tuesday. I've got a photo of it on my fridge. Yesterday the boy came round to check on his crocodile."
+  },
+  {
+    "id": "hi-12",
+    "lang": "hi",
+    "title": "स्लाइड नंबर चार",
+    "demo": true,
+    "audio": "hi-12.mp3",
+    "tags": ["presentation", "stage fright", "work anxiety"],
+    "keywords": ["presentation", "meeting", "stage", "froze", "blank", "public speaking", "प्रेज़ेंटेशन", "मीटिंग", "बोल नहीं", "घबराहट", "स्टेज"],
+    "spokenText": "स्लाइड नंबर चार पर आकर मैं चुप हो गया। सामने आठ लोग थे। आठों को पता था कि ये रिपोर्ट मैंने बनाई है। मुझे भी पता था। बस उस वक़्त मेरा दिमाग़ एकदम खाली था। तभी पीछे से नेहा बोली, यार, ये हरी लाइन क्या है? मैंने कहा, वो तो पिछले साल का खर्चा है। बोली, और पीली वाली? बस, ऐसे ही बात चालू हो गई। लंच में मैंने उससे कहा, तूने कल ही तो ये चार्ट बनाया था। वो बोली, हाँ, रंग भी मैंने ही चुने थे।",
+    "text": "Slide number chaar par aakar main chup ho gaya. Saamne aath log the. Aathon ko pata tha ki ye report maine banayi hai. Mujhe bhi pata tha. Bas us waqt mera dimaag ekdum khaali tha. Tabhi peechhe se Neha boli, yaar, ye hari line kya hai? Maine kaha, woh toh pichhle saal ka kharcha hai. Boli, aur peeli wali? Bas aise hi baat chaalu ho gayi. Lunch mein maine usse kaha, tune kal hi toh ye chart banaya tha. Woh boli, haan, rang bhi maine hi chune the.",
+    "perspective": "नेहा",
+    "otherSide": "मेरी पहली मीटिंग में मैं इतनी तेज़ बोली थी कि किसी को कुछ समझ नहीं आया। उस दिन मन किया था कि कोई बीच में रोककर मुझसे एक आसान सा सवाल पूछ ले।",
+    "later": "आज नेहा ने अपनी नई टीम में पहली बार प्रेज़ेंटेशन दी। शुरू करने से पहले उसका मैसेज आया। भाई, आज कोई लाइन नहीं है। ज़रूरत पड़ी तो तारीख़ पूछ लेना।"
   }
 ]

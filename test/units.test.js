@@ -146,7 +146,7 @@ test('the relay returns to the operator after English and Hindi AI stories', asy
       config: loadConfig({}), stories: stories.map(s => ({ ...s, hasAudio: true })), onEvent() {},
       brain: { decide: async () => ({ action: 'connect', storyId: id, reply: 'Listen.' }) },
     });
-    ws.emit('message', JSON.stringify({ type: 'prompt', voicePrompt: 'A rough day', last: true }));
+    ws.emit('message', JSON.stringify({ type: 'prompt', voicePrompt: 'A rough day', lang: code, last: true }));
     await relay.done();
     assert.deepEqual(sent.map(m => m.lang), ['multi', code, 'multi']);
     const s = stories.find(s => s.id === id);

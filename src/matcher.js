@@ -17,17 +17,15 @@ export function scoreStory(story, text) {
 
 /**
  * Returns the best story for this caller.
- * - Prefers stories in the caller's language.
+ * - Only plays stories in the caller's language.
  * - Skips stories already played on this call.
  * - With no keyword hits, returns the first unplayed story in the caller's language.
  */
 export function pickStory(stories, text, { lang = 'en', exclude = [] } = {}) {
-  const pool = stories.filter((s) => !exclude.includes(s.id));
+  const pool = stories.filter((s) => s.lang === lang && !exclude.includes(s.id));
   if (pool.length === 0) return null;
   const ranked = pool
-    .map((s) => ({ s, score: scoreStory(s, text) + (s.lang === lang ? 0.5 : 0) }))
+    .map((s) => ({ s, score: scoreStory(s, text) }))
     .sort((a, b) => b.score - a.score);
-  const best = ranked[0];
-  if (best.score >= 1) return best.s;
-  return pool.find((s) => s.lang === lang) || pool[0];
+  return ranked[0].s;
 }
