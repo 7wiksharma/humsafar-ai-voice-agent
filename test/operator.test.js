@@ -93,14 +93,14 @@ test('rules hold even if the AI misbehaves', async () => {
   assert.equal(op.state.played[0], 'en-04', 'falls back to the matcher for an unknown story id');
 });
 
-test('when every story has been played, the operator says so', async () => {
+test('when every story in the current language has been played, the operator says so', async () => {
   const { op } = setup();
   await op.handleUtterance('long day');
   await op.handleUtterance('really long day at work');
   for (let i = 0; i < base.length; i++) op.handleDtmf('1');
-  assert.equal(op.state.played.length, base.length);
+  assert.equal(op.state.played.length, base.filter(s=>s.lang==='en').length);
   const last = op.handleDtmf('1');
-  assert.match(last.at(-1).text, /every voice I have tonight/);
+  assert.match(last.at(-1).text, /every English story I have tonight/);
 });
 
 test('after a story, a new difficulty keeps the AI\'s own words and finds a fitting story', async () => {
@@ -217,9 +217,9 @@ test('a keypad 2 received during the initial AI wait cannot authorize a later re
 });
 
 test('every demo has two distinct optional scenes in either order, without another model call', async () => {
-  assert.equal(base.length, 20);
+  assert.equal(base.length, 24);
   assert.equal(new Set(base.map(s => s.id)).size, base.length);
-  assert.equal(new Set(base.flatMap(s => [s.text, s.otherSide, s.later])).size, 60);
+  assert.equal(new Set(base.flatMap(s => [s.text, s.otherSide, s.later])).size, base.length * 3);
   for (const story of base) {
     assert.ok(story.perspective && story.otherSide && story.later);
     for (const order of ['34', '43']) {
@@ -268,4 +268,30 @@ test('safety preempts scene speech and blocks both keys', async () => {
   for (const key of ['3', '4']) assert.deepEqual(op.handleDtmf(key), []);
   await op.handleUtterance('the other side');
   assert.ok(!events.some(e => e.kind === 'scene'));
+});
+
+test('wrong-language AI choices fall back to a matching local story', async () => {
+  for (const [text,lang,bad,want] of [
+    ['I moved to a new city yesterday','en','hi-02','en-11'],
+    ['I got injured and nobody asked me about it','en','hi-11','en-12'],
+    ['मीटिंग में बोल नहीं पाया','hi','en-04','hi-12'],
+    ['पैर में चोट लगी और किसी ने नहीं पूछा','hi','en-12','hi-11'],
+  ]) {
+    const {op}=setup({brain:{decide:()=>({action:'connect',reply:'Listen',storyId:bad})}});
+    const actions=await op.handleUtterance(text,lang);
+    assert.equal(actions[1].storyId,want);
+    assert.equal(op.handleDtmf('3')[1].lang,lang);
+    assert.equal(op.handleDtmf('4')[1].lang,lang);
+    assert.equal(op.handleDtmf('1')[1].lang,lang);
+  }
+});
+
+test('exhausting English stories does not silently switch to Hindi', async () => {
+  const {op}=setup();
+  await op.handleUtterance('I moved to a new city');
+  await op.handleUtterance('I miss home');
+  const count=base.filter(s=>s.lang==='en').length;
+  for(let i=1;i<count;i++) assert.equal(op.handleDtmf('1')[1].lang,'en');
+  assert.equal(new Set(op.state.played).size,count);
+  assert.equal(op.handleDtmf('1').some(a=>a.storyId),false);
 });

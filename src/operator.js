@@ -36,8 +36,8 @@ const RECORD_CHOICE = {
 };
 
 const NO_MORE_STORIES = {
-  en: 'That\'s every voice I have tonight. You could leave your own story for the next caller, or we can say goodbye.',
-  hi: 'आज रात मेरे पास इतनी ही आवाज़ें थीं। आप अगले कॉलर के लिए अपनी कहानी छोड़ सकते हैं, या हम अलविदा कह सकते हैं।',
+  en: 'That\'s every English story I have tonight. You could leave your own story for the next caller, or we can say goodbye.',
+  hi: 'आज रात मेरे पास इतनी ही हिंदी कहानियाँ थीं। आप अगले कॉलर के लिए अपनी कहानी छोड़ सकते हैं, या हम अलविदा कह सकते हैं।',
 };
 
 // Rough speaking time, so we don't cut off the last line when ending the session.
@@ -107,7 +107,7 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
   }
 
   function storyActions(storyId) {
-    let story = stories.find((s) => s.id === storyId && !state.played.includes(s.id));
+    let story = stories.find((s) => s.lang === state.lang && s.id === storyId && !state.played.includes(s.id));
     if (!story) story = pickStory(stories, state.callerText.join(' '), { lang: state.lang, exclude: state.played });
     currentStory = story;
     heard.clear();

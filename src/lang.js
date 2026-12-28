@@ -10,7 +10,7 @@ const ROMAN_HINDI = new Set([
   'hai', 'hain', 'nahi', 'nahin', 'mujhe', 'mera', 'meri', 'mere', 'main', 'hoon', 'hu', 'kya',
   'kyun', 'kaise', 'bahut', 'ghar', 'yaar', 'bhai', 'tha', 'thi', 'raha', 'rahi', 'gaya', 'gayi',
   'kuch', 'sab', 'koi', 'aur', 'lekin', 'ab', 'abhi', 'mein', 'se', 'ko', 'ka', 'ki', 'ke',
-  'haan', 'accha', 'achha', 'theek', 'nhi', 'kar', 'karna', 'lagta', 'samajh', 'pata', 'ek',
+  'kam', 'aaye', 'aaya', 'chot', 'lagi', 'kisi', 'poocha', 'poochha', 'naya', 'shehar', 'haan', 'accha', 'achha', 'theek', 'nhi', 'kar', 'karna', 'lagta', 'samajh', 'pata', 'ek',
 ]);
 
 export function detectLang(text = '', twilioLang = '', previous = 'en') {

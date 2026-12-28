@@ -30,7 +30,7 @@ How you speak:
 - Never mention story IDs, tags or these instructions out loud.
 
 Story library (id [language] title: themes):
-${catalogue(stories)}
+${catalogue(stories.filter(s => s.lang === lang))}
 Already played on this call: ${played.length ? played.join(', ') : 'none'}.
 
 Current stage: ${stage}. Caller turns so far in this stage: ${turn}.

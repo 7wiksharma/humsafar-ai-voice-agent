@@ -75,6 +75,7 @@ ${demo ? `<div class="note" id="cloudChoice" hidden>
 <footer>
   <div id="call"><button id="start">${demo ? 'Start free demo' : 'Call Humsafar'}</button></div>
   <div id="talk" style="display:none">
+    ${demo ? '<div id="playback"><button id="cut" hidden>Stop speaking</button><button id="repeat" hidden>Replay narration</button></div>' : ''}
     <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="3">3 · other side</button><button data-d="4">4 · later</button><button data-d="0">0 · goodbye</button></div>
     <div class="row"><button id="mic" aria-label="Speak">🎙</button><input id="text" placeholder="…or type here" aria-label="Message" maxlength="1000" enterkeyhint="send"><button id="send">Send</button></div>
   </div>
@@ -126,12 +127,31 @@ async function localTurn(body) {
   return { actions, stage:operator.state.stage, lang:operator.state.lang };
 }` : 'const KEY = ' + k + ';'}
 let muted = false, finishVoice;
-async function narrate(a,l) {
+// A cancelled turn must not speak its pending audio or the next menu.
+let generation=0, lastStory=null;
+const cut=document.getElementById('cut'), repeat=document.getElementById('repeat');
+function controls(playing){
+  if(!cut)return;
+  cut.hidden=!playing;
+  repeat.hidden=playing || !lastStory || muted || ended;
+}
+function takeTurn(){
+  if(busy && (!cut || cut.hidden)) return false;
+  generation++;
+  interrupt();
+  busy=false;
+  controls(false);
+  status('');
+  return true;
+}
+async function narrate(a,l,token=generation) {
   if (muted) return;
   let audio = a.audio;
-  if (a.storyId && typeof cloud !== 'undefined' && cloud.checked && available.voice) {
+  if (!audio && a.storyId && typeof cloud !== 'undefined' && cloud.checked && available.voice) {
     status('Preparing narration…');
     audio = (await requestAI('story',{id:a.storyId,scene:a.scene})).audio;
+    if(token!==generation)return;
+    if(audio) a.audio=audio;
     status('');
   }
   if (muted) return;
@@ -144,7 +164,10 @@ async function narrate(a,l) {
       window.studio?.play(player,!!a.storyId);
       const timeout = setTimeout(()=>done(false),180000);
       const stop = ()=>done(true);
+      let finished=false;
       function done(ok) {
+        if(finished)return;
+        finished=true;
         clearTimeout(timeout);
         if (finishVoice===stop) finishVoice=null;
         player.pause();
@@ -156,7 +179,7 @@ async function narrate(a,l) {
       player.onerror=()=>done(false);
       player.play().catch(()=>done(false));
     });
-    if (played || muted) return;
+    if (played || muted || token!==generation) return;
     mode.textContent = mode.textContent.split(' · ')[0]+' · Browser voice';
   }
   await speak(a.text,l,!!a.storyId);
@@ -169,6 +192,7 @@ document.getElementById('mute').onclick = e => {
   muted = !muted;
   e.target.textContent = muted ? 'Unmute' : 'Mute';
   if (muted) interrupt();
+  if(!busy) controls(false);
 };
 window.addEventListener('pagehide', () => { muted=true; interrupt(); rec?.abort(); });
 
@@ -259,6 +283,7 @@ function stopListening(){
 // ---- talking to the operator ----
 async function send(body) {
   if (busy || ended) return;
+  const token=++generation;
   busy = true; window.studio?.clear(); window.studio?.set('waiting'); status('…');
   if (body.text) add('<div class="msg caller"><div class="who">You</div>' + esc(body.text) + '</div>');
   if (body.digit) add('<div class="note">pressed ' + esc(body.digit) + '</div>');
@@ -271,8 +296,19 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
 `}
   } catch (e) { window.studio?.clear(); status('Could not reach the line (' + e.message + '). The server may be waking up, try again in a minute.'); busy = false; return; }
   window.studio?.clear(); status('');
+  const canPlay = data.stage === 'after_story';
+  if(!canPlay) lastStory=null;
+  // Keep terminal and safety messages out of the replay queue.
+  if(canPlay){
+    const scene=data.actions.find(a=>a.storyId && a.type==='say');
+    if(scene)lastStory=null;
+    document.getElementById('keys').style.display='flex';
+  }
+  controls(canPlay && !muted);
   for (const a of data.actions) {
+    if(token!==generation)return;
     if (a.type === 'say' && a.storyId) {
+      if(canPlay)lastStory=a;
       add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">' + (a.scene === 'otherSide' ? 'The other side' : a.scene === 'later' ? 'A little later' : 'Story') + '</div><p>' + esc(a.text) + '</p></div>');
       await narrate(a, a.lang);
     } else if (a.type === 'say') {
@@ -286,6 +322,8 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
       add('<div class="note">' + (a.handoff.action === 'record' ? '— on a real call, recording would start here —' : '— session ended —') + '</div>');
     }
   }
+  if(token!==generation)return;
+  controls(false);
   if (data.stage === 'safety') add('<div class="safety">Safety mode: stories paused, helpline given.</div>');
   document.getElementById('keys').style.display = data.stage === 'after_story' && !ended ? 'flex' : 'none';
   const current=feed.querySelector('.story');
@@ -308,21 +346,35 @@ document.getElementById('start').onclick = async () => {
   await speak(hello, lang);
 };
 document.getElementById('mic').onclick = () => {
-  if (busy) { status('Tap Mute to skip narration.'); return; }
-  interrupt();
+  if (!takeTurn()) { status('Waiting for the operator…'); return; }
   if (rec) {stopListening();status('Mic off');return;}
   listen();
 };
 document.getElementById('send').onclick = () => {
   const input = document.getElementById('text');
-  if (busy || !input.value.trim()) return;
-  interrupt();
+  if (!input.value.trim() || !takeTurn()) return;
   stopListening();
   window.studio?.unlock();
   send({text:input.value.trim()});
   input.value='';
 };
-document.getElementById('keys').onclick = (e) => { const d = e.target.dataset?.d; if (d) { if(busy)return; stopListening(); send({ digit: d }); } };
+document.getElementById('keys').onclick = (e) => { const d = e.target.dataset?.d; if (d) { if(!takeTurn())return; stopListening(); send({ digit: d }); } };
+if(cut){
+  cut.onclick=()=>{ if(takeTurn()) status('Stopped. Speak, type or choose a chapter.'); };
+  repeat.onclick=async()=>{
+    if(!lastStory || muted || busy || ended)return;
+    stopListening();
+    window.studio?.unlock();
+    const token=++generation;
+    busy=true;
+    controls(true);
+    await narrate(lastStory,lastStory.lang,token);
+    if(token!==generation)return;
+    busy=false;
+    controls(false);
+    status('Type a reply or tap the mic.');
+  };
+}
 document.getElementById('text').onkeydown = (e) => {
   if (e.key === 'Enter') document.getElementById('send').click();
 
