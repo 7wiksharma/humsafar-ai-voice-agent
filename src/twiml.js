@@ -97,7 +97,7 @@ function gatherTag(config, lang, inner = '') {
     `action="${xmlEscape(config.publicBaseUrl)}/g/turn?lang=${lang}">${inner ? `\n  ${inner}\n  ` : ''}</Gather>`;
 }
 
-export const TRIAL_GREETING = 'Humsafar line, namaste. I\'m the night operator, and I\'m an AI. ' +
+export const TRIAL_GREETING = 'Humsafar line, namaste. I\'m Raahi, your AI night operator. ' +
   'Hindi mein baat karne ke liye, ek dabaiye. Or in English, just tell me what\'s on your mind tonight.';
 
 export function trialGreetingTwiml(config) {

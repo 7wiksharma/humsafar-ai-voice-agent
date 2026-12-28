@@ -2,19 +2,19 @@ import { pickStory } from './matcher.js';
 // ---------- Lines the mock brain uses ----------
 const LINES = {
   en: {
-    ask: 'That sounds heavy to carry. What part of it is sitting with you most tonight?',
-    connect: 'Thank you for telling me. I\'m connecting you to a voice from the Humsafar library. Just listen for a minute.',
+    ask: 'Take your time. Which part of the day keeps coming back to you?',
+    connect: 'I’ve got a story here at the night desk. Here’s a voice from the Humsafar library.',
     another: 'Of course. Let me find you another voice.',
     record: 'I\'d be glad to keep your story for the next caller.',
-    goodbye: 'Thank you for calling Humsafar. Whatever you\'re carrying, you\'re not the only one. Take care tonight.',
+    goodbye: 'Thanks for keeping me company on the night shift. Good night from Humsafar.',
     stay: 'I\'m here. You can hear another story, leave your own story for the next caller, or we can say goodbye. What would you like?',
   },
   hi: {
-    ask: 'ये सब अकेले उठाना भारी लगता होगा। आज रात इसमें सबसे ज़्यादा क्या चुभ रहा है?',
-    connect: 'बताने के लिए शुक्रिया। मैं आपको हमसफ़र की लाइब्रेरी से एक आवाज़ से जोड़ रहा हूँ। बस एक मिनट सुनिए।',
+    ask: 'आराम से बताइए। आज की कौन सी बात बार बार याद आ रही है?',
+    connect: 'मेरी मेज़ पर एक कहानी है। सुनिए, हमसफ़र की लाइब्रेरी से एक आवाज़।',
     another: 'ज़रूर। मैं आपके लिए एक और आवाज़ ढूँढता हूँ।',
     record: 'मुझे आपकी कहानी अगले कॉलर के लिए रखकर ख़ुशी होगी।',
-    goodbye: 'हमसफ़र पर फ़ोन करने के लिए शुक्रिया। आप जो भी उठा रहे हैं, उसमें आप अकेले नहीं हैं। अपना ख़याल रखिए।',
+    goodbye: 'रात की इस शिफ़्ट में थोड़ा साथ देने के लिए शुक्रिया। अपना ख़याल रखिए।',
     stay: 'मैं यहीं हूँ। आप एक और कहानी सुन सकते हैं, अगले कॉलर के लिए अपनी कहानी छोड़ सकते हैं, या हम अलविदा कह सकते हैं। क्या करना चाहेंगे?',
   },
 };

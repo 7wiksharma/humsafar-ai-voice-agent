@@ -58,7 +58,7 @@ export function tryPage(key) {
   .msg{overflow-wrap:anywhere}
   @media(max-width:480px){header small{display:none}#keys{flex-wrap:wrap}#keys button{flex-basis:28%}}
 </style>
-${demo ? '<link rel="stylesheet" href="/studio.css"><script src="/studio.js" defer></script>' : ''}
+${demo ? '<link rel="stylesheet" href="/studio.css"><script type="module" src="/studio.js"></script>' : ''}
 </head>
 <body>
 <header>
@@ -75,7 +75,7 @@ ${demo ? `<div class="note" id="cloudChoice" hidden>
 <footer>
   <div id="call"><button id="start">${demo ? 'Start free demo' : 'Call Humsafar'}</button></div>
   <div id="talk" style="display:none">
-    ${demo ? '<div id="playback"><button id="cut" hidden>Stop speaking</button><button id="repeat" hidden>Replay narration</button></div>' : ''}
+    ${demo ? '<div id="playback"><button id="listenOnly">Just a story</button><button id="cut" hidden>Stop speaking</button><button id="repeat" hidden>Replay narration</button></div>' : ''}
     <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="3">3 · other side</button><button data-d="4">4 · later</button><button data-d="0">0 · goodbye</button></div>
     <div class="row"><button id="mic" aria-label="Speak">🎙</button><input id="text" placeholder="…or type here" aria-label="Message" maxlength="1000" enterkeyhint="send"><button id="send">Send</button></div>
   </div>
@@ -190,6 +190,7 @@ function interrupt() {
 }
 document.getElementById('mute').onclick = e => {
   muted = !muted;
+  window.studio?.mute(muted);
   e.target.textContent = muted ? 'Unmute' : 'Mute';
   if (muted) interrupt();
   if(!busy) controls(false);
@@ -205,6 +206,7 @@ const status = (t) => { statusEl.textContent = t || ''; };
 
 document.querySelectorAll('.lang button').forEach((b) => b.onclick = () => {
   lang = b.dataset.l;
+  if(cut)document.getElementById('listenOnly').textContent=lang==='hi'?'बस कहानी सुनाओ':'Just a story';
   document.querySelectorAll('.lang button').forEach((x) => x.classList.toggle('on', x === b));
 });
 
@@ -296,6 +298,8 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
 `}
   } catch (e) { window.studio?.clear(); status('Could not reach the line (' + e.message + '). The server may be waking up, try again in a minute.'); busy = false; return; }
   window.studio?.clear(); status('');
+  window.studio?.journey(data.stage,data.actions);
+  if(cut)document.getElementById('listenOnly').hidden=data.stage!=='listening';
   const canPlay = data.stage === 'after_story';
   if(!canPlay) lastStory=null;
   // Keep terminal and safety messages out of the replay queue.
@@ -312,7 +316,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
       add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">' + (a.scene === 'otherSide' ? 'The other side' : a.scene === 'later' ? 'A little later' : 'Story') + '</div><p>' + esc(a.text) + '</p></div>');
       await narrate(a, a.lang);
     } else if (a.type === 'say') {
-      add('<div class="msg operator"><div class="who">Operator</div>' + esc(a.text) + '</div>');
+      add('<div class="msg operator"><div class="who">Raahi</div>' + esc(a.text) + '</div>');
       await narrate(a, isHindiText(a.text) ? 'hi' : (a.lang || data.lang));
     } else if (a.type === 'play') {
       add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">recording</div></div>');
@@ -341,8 +345,8 @@ document.getElementById('start').onclick = async () => {
   if (typeof cloud !== 'undefined') cloud.disabled=true;
   document.getElementById('call').style.display = 'none';
   document.getElementById('talk').style.display = '';
-  const hello = lang === 'hi' ? 'नमस्ते, हमसफ़र में आपका स्वागत है। आज मन में क्या चल रहा है?' : 'Welcome to Humsafar. What’s on your mind tonight?';
-  add('<div class="msg operator"><div class="who">Operator</div>' + esc(hello) + '</div>');
+  const hello = lang === 'hi' ? 'नमस्ते, मैं राही, हमसफ़र का ए आई नाइट ऑपरेटर। आज की कौन सी बात मन में रह गई?' : 'Humsafar, night shift. I’m Raahi, your AI operator. What stayed with you today?';
+  add('<div class="msg operator"><div class="who">Raahi</div>' + esc(hello) + '</div>');
   await speak(hello, lang);
 };
 document.getElementById('mic').onclick = () => {
@@ -360,6 +364,11 @@ document.getElementById('send').onclick = () => {
 };
 document.getElementById('keys').onclick = (e) => { const d = e.target.dataset?.d; if (d) { if(!takeTurn())return; stopListening(); send({ digit: d }); } };
 if(cut){
+  document.getElementById('listenOnly').onclick=()=>{
+    if(!takeTurn())return;
+    stopListening();
+    send({text:lang==='hi'?'बस कहानी सुनाओ':'Just listen'});
+  };
   cut.onclick=()=>{ if(takeTurn()) status('Stopped. Speak, type or choose a chapter.'); };
   repeat.onclick=async()=>{
     if(!lastStory || muted || busy || ended)return;
