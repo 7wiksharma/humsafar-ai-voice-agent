@@ -115,7 +115,9 @@ async function localTurn(body) {
       const local = mockDecide(ctx);
       if (!['listening','talking'].includes(ctx.stage) || !cloud.checked) return local;
       const messages = ctx.history.filter(h=>h.role==='caller').slice(-2).map(h=>h.text);
-      pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,talking:ctx.stage==='talking',read:!muted,consent:true});
+      const talking = ctx.stage==='talking';
+      const previousReply = talking && ctx.turn > 0 ? ctx.history.at(-2)?.text : undefined;
+      pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,talking,previousReply,read:!muted,consent:true});
       mode.textContent = pendingVoice.decision ? 'Gemini' : 'Local matching';
       return pendingVoice.decision || local;
     }}});
@@ -321,8 +323,10 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
       add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">' + (a.scene === 'otherSide' ? 'The other side' : a.scene === 'later' ? 'A little later' : 'Story') + '</div><p>' + esc(a.text) + '</p></div>');
       await narrate(a, a.lang);
     } else if (a.type === 'say') {
-      add('<div class="msg operator"><div class="who">Raahi</div>' + esc(a.text) + '</div>');
-      await narrate(a, isHindiText(a.text) ? 'hi' : (a.lang || data.lang));
+      // Browser controls are already visible. Let Raahi's closing thought land.
+      const spoken = a.reflection && cut ? {...a,text:a.reflection} : a;
+      add('<div class="msg operator"><div class="who">Raahi</div>' + esc(spoken.text) + '</div>');
+      await narrate(spoken, isHindiText(spoken.text) ? 'hi' : (a.lang || data.lang));
     } else if (a.type === 'play') {
       add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">recording</div></div>');
       await playAudio(a.url);
@@ -336,7 +340,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   if (data.stage === 'safety') add('<div class="safety">Safety mode: stories paused, helpline given.</div>');
   document.getElementById('keys').style.display = data.stage === 'after_story' && !ended ? 'flex' : 'none';
   const current=feed.querySelector('.story');
-  if(current && data.stage==='after_story' && data.actions.some(a=>a.storyId)) {
+  if(current && data.stage==='after_story' && !data.actions.some(a=>a.reflection) && data.actions.some(a=>a.storyId)) {
     const storiesShown=feed.querySelectorAll('.story');
     storiesShown[storiesShown.length-1].scrollIntoView({block:'start'});
   } else feed.scrollTop = feed.scrollHeight;

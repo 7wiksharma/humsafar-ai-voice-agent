@@ -10,7 +10,7 @@
 import { detectLang } from './lang.js';
 import { isCrisis, HELPLINE, SAFETY_FOLLOW_UP } from './safety.js';
 import { pickStory, scoreStory } from './matcher.js';
-import { detectIntent, line, preference, listeningReply } from './rules.js';
+import { detectIntent, line, preference, listeningReply, supportIntent } from './rules.js';
 
 const MAX_LISTEN_TURNS = 2; // applies only to the default story search
 
@@ -55,8 +55,8 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     played: [],
   };
 
-  const say = (text, lang = state.lang) => {
-    state.history.push({ role: 'operator', text });
+  const say = (text, lang = state.lang, invitation = false) => {
+    state.history.push({ role: 'operator', text, invitation });
     onEvent({ kind: 'operator', text, lang });
     return { type: 'say', text, lang };
   };
@@ -73,6 +73,26 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
   }
 
   let currentStory;
+  let offeredStory;
+  let lastOfferId;
+  function matchingStory(context) {
+    const opts = {lang:state.lang,exclude:state.played};
+    // A job mention alone should not drown out comparison with friends.
+    if (/peeche|pichhe|piche reh|पीछे रह|आगे निकल|falling behind|left behind|feel behind/i.test(context)) {
+      const id = state.lang === 'hi' ? 'hi-13' : 'en-03';
+      const comparison = stories.find(s=>s.id===id && !state.played.includes(id));
+      if (comparison) return comparison;
+    }
+    const match = pickStory(stories,context,opts);
+    return match && scoreStory(match,context) > 0 ? match : null;
+  }
+  function recentMatch(messages) {
+    for (const text of messages.slice(-4).reverse()) {
+      const match = matchingStory(text);
+      if (match) return match;
+    }
+    return null;
+  }
   const heard = new Set();
 
   function menu() {
@@ -124,7 +144,10 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
       ? { type: 'play', storyId: story.id, url: audioUrl(story.audio) }
       // No recording yet: read the story text with the AI voice, so the flow can be tested.
       : { type: 'say', text: story.spokenText || story.text, lang: story.lang, storyId: story.id, placeholder: true };
-    return [playback, say(menu(), story.lang)];
+    const reflection = story.demo && story.reflection;
+    const closing = say(reflection ? reflection + ' ' + menu() : menu(), story.lang);
+    if (reflection) closing.reflection = reflection;
+    return [playback, closing];
   }
 
   async function handleUtterance(rawText, twilioLang = '') {
@@ -150,8 +173,13 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     // Only match standalone requests, not phrases like "my friend said goodbye".
     if (/^(?:bye|good\s*bye|hang up|end (?:the )?call|alvida|अलविदा)[.!?।]*$/i.test(text)) return goodbye();
 
-    const choice = preference(text);
-    if (choice && /\b(?:baat|suno|sunao|kahani|kahaani|sunni|nahi)\b/i.test(text)) state.lang = 'hi';
+    // An invitation expires after one turn, including on a refusal or topic change.
+    const offer = offeredStory;
+    offeredStory = undefined;
+    const accepted = offer && /^(?:yes|sure|yes please|go ahead|haan|ha|हाँ|हां|सुनाओ|sunao)(?:[ ,]+(?:sunao|सुनाओ|please))?[.!?।]*$/iu.test(text);
+    const choice = accepted ? 'story' : preference(text);
+    if (accepted) state.lang = offer.lang;
+    if (choice && /\b(?:baat|suno|sunao|kahani|kahaani|sunni|nahi|karu+n?|kru+n?|kaise|salah|chahiye|himmat|karo|kro|hausla)\b/i.test(text)) state.lang = 'hi';
     if (choice === 'pause') return [say(state.lang === 'hi' ? 'कोई जल्दी नहीं है। जब मन हो, बोलिए।' : 'No rush. Take your time.')];
     if (choice === 'talk' && state.stage !== 'talking') {
       state.stage = 'talking';
@@ -163,9 +191,8 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
         : 'Of course. Here’s a story from the Humsafar library.';
       // Respect a new topic before considering earlier messages in this session.
       const topic = text.match(/story about (.+)/i)?.[1];
-      const context = topic || state.callerText.slice(-4,-1).join(' ');
-      const match = pickStory(stories, context, {lang:state.lang,exclude:state.played});
-      const preferred = match && scoreStory(match,context) ? match.id : hi ? 'hi-11' : 'en-11';
+      const match = accepted ? offer : topic ? matchingStory(topic) : recentMatch(state.callerText.slice(0,-1));
+      const preferred = match?.id || (hi ? 'hi-11' : 'en-11');
       return [say(intro), ...storyActions(preferred)];
     }
 
@@ -202,8 +229,18 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
         state.stage = 'talking';
         state.turn = 1;
       }
-      const reply = action === 'stay' && decision.reply ? decision.reply : listeningReply(state.lang, text, state.turn - 1);
-      return [say(reply)];
+      const reply = action === 'stay' && decision.reply ? decision.reply : listeningReply(state.lang, text, state.turn - 1, state.history);
+      const actions = [say(reply)];
+      const intent = supportIntent(text);
+      if (['advice','encourage'].includes(intent) && !/story|stories|kahaani|kahani|कहानी|स्टोरी/i.test(text)) {
+        const match = recentMatch(state.callerText);
+        if (match?.demo && match.id !== lastOfferId && !/\?$/.test(reply)) {
+          offeredStory = match;
+          lastOfferId = match.id;
+          actions.push(say(state.lang === 'hi' ? 'इसी बात से जुड़ी एक छोटी सी कहानी है। सुनाऊँ?' : 'I have a short story about that. Want to hear it?',state.lang,true));
+        }
+      }
+      return actions;
     }
     if (state.stage === 'listening') {
       if (action !== 'ask' || state.turn >= MAX_LISTEN_TURNS) action = 'connect';

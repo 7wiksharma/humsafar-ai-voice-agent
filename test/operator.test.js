@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createOperator } from '../src/operator.js';
-import { createBrain } from '../src/brain.js';
+import { createBrain, parseDecision } from '../src/brain.js';
 
 const base = JSON.parse(fs.readFileSync(new URL('../data/stories.json', import.meta.url), 'utf8'));
 const freshStories = (withAudio = []) => base.map((s) => ({ ...s, hasAudio: withAudio.includes(s.id) }));
@@ -387,4 +387,104 @@ test('two vague answers never default to a layoff and a later topic wins',async(
   await op.handleUtterance('I really cannot explain');
   assert.equal(op.state.stage,'talking');
   assert.equal((await op.handleUtterance('Tell me a story about a presentation'))[1].storyId,'en-04');
+});
+
+test('polite story requests after self-doubt switch back to a Hindi comparison story',async()=>{
+  for (const request of ['Achchha AAP kahani sunao.', 'अच्छा आप कहानी सुनाइए।', 'Accha ab ek kahani suna do']) {
+    const {op}=setup();
+    await op.handleUtterance('Just talk');
+    await op.handleUtterance('Main sabse peeche rah gaya hoon');
+    const doubt=await op.handleUtterance('Mujhe lagta hai main capable nahi hu');
+    assert.match(doubt[0].text,/शक/);
+    assert.equal((await op.handleUtterance(request,'en-IN'))[1]?.storyId,'hi-13');
+  }
+});
+
+test('speech recognition variants respect a refusal and do not trigger on casual went',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('I went for a walk');
+  assert.equal(op.state.stage,'listening');
+  await op.handleUtterance('Hey Rahi, can I just went for a minute.');
+  assert.equal(op.state.stage,'talking');
+  await op.handleUtterance('Achchha aap kahani mat sunao');
+  assert.equal(op.state.stage,'talking');
+  assert.deepEqual(op.state.played,[]);
+});
+
+test('remove isolated routing labels but keep ordinary spoken uses of stay',()=>{
+  const parse=reply=>parseDecision(JSON.stringify({reply,action:'stay'}))?.reply;
+  assert.equal(parse('मैं सुन रहा हूँ, stay.'),'मैं सुन रहा हूँ');
+  assert.equal(parse('हाँ। Stay.'),'हाँ।');
+  assert.equal(parse('Stay.'),undefined);
+  assert.equal(parse('Stay with me.'),'Stay with me.');
+  assert.equal(parse('I can stay.'),'I can stay.');
+});
+
+test('a practical request uses job context, then a refusal turns suggestions off',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just talk');
+  await op.handleUtterance('Mere doston ki job lag gayi hai');
+  const first=await op.handleUtterance('Main kya karu?');
+  assert.match(first[0].text,/रिज़्यूमे/);
+  const second=await op.handleUtterance('और क्या करूँ?');
+  assert.match(second[0].text,/इंटरव्यू/);
+  const stop=await op.handleUtterance('Advice nahi chahiye, bas suno');
+  assert.equal(stop[0].text,'हाँ, मैं सुन रहा हूँ।');
+  assert.deepEqual(op.state.played,[]);
+});
+
+test('English practical requests after a story get help without starting playback',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just a story');
+  const result=await op.handleUtterance('I feel lonely. What should I do?');
+  assert.match(result[0].text,/text someone/);
+  assert.equal(op.state.stage,'talking');
+  assert.equal(op.state.played.length,1);
+  assert.equal((await op.handleUtterance('I do not want advice, just listen'))[0].text,'Of course. I’m listening.');
+});
+
+test('a help request never overrides crisis handling',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('I want to die, what should I do?');
+  assert.equal(op.state.stage,'safety');
+});
+
+test('encouragement offers a matching story and waits for consent in both languages',async()=>{
+  for (const [topic,request,yes,id] of [
+    ['Main sabse peeche rah gaya hoon','Bhai thodi himmat do','Haan, sunao','hi-13'],
+    ['I feel behind my friends','Can you motivate me?','Yes please','en-03'],
+    ['मैं सबसे पीछे रह गया हूँ','थोड़ी हिम्मत दो','हाँ सुनाओ','hi-13'],
+  ]) {
+    const {op}=setup();
+    await op.handleUtterance('Just talk');
+    await op.handleUtterance(topic);
+    const offer=await op.handleUtterance(request);
+    assert.match(offer.at(-1).text,/सुनाऊँ|Want to hear/);
+    assert.deepEqual(op.state.played,[]);
+    const actions=await op.handleUtterance(yes);
+    assert.equal(actions[1].storyId,id);
+    assert.equal(actions.at(-1).reflection,base.find(s=>s.id===id).reflection);
+    assert.ok(actions.at(-1).text.startsWith(actions.at(-1).reflection));
+    assert.ok(!op.handleDtmf('3').some(a=>a.reflection));
+  }
+});
+
+test('declining an invitation clears it and a crisis overrides a pending story',async()=>{
+  for (const response of ['No thanks, just listen','I want to die']) {
+    const {op}=setup();
+    await op.handleUtterance('I feel behind my friends. Motivate me');
+    assert.match(op.state.history.at(-1).text,/Want to hear/);
+    await op.handleUtterance(response);
+    await op.handleUtterance('yes');
+    assert.deepEqual(op.state.played,[]);
+    assert.equal(op.state.stage,response.startsWith('No')?'talking':'safety');
+  }
+});
+
+test('each story has a distinct short closing in its own language',()=>{
+  assert.equal(new Set(base.map(s=>s.reflection)).size, base.length);
+  for(const s of base){
+    assert.ok(s.reflection.length>30 && s.reflection.length<210);
+    assert.equal(/[\u0900-\u097f]/.test(s.reflection),s.lang==='hi');
+  }
 });

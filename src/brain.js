@@ -9,7 +9,7 @@
 // If the AI call fails or is too slow, we fall back to the mock answer so a caller
 // never hears silence.
 
-import { mockDecide } from './rules.js';
+import { mockDecide, supportIntent } from './rules.js';
 export { line, detectIntent, mockDecide } from './rules.js';
 import { catalogue } from './stories.js';
 
@@ -17,14 +17,35 @@ const ACTIONS = new Set(['ask', 'connect', 'another', 'record', 'goodbye', 'stay
 
 
 // ---------- AI brains ----------
-function systemPrompt({ stage, lang, stories, played, turn }) {
+function systemPrompt({ stage, lang, stories, played, turn, text }) {
+  const warmth = `Speak with the warmth of a thoughtful older brother. You're an AI, never claim to be family.
+Let them speak freely. Use plain, everyday words. No lectures, slogans, forced nicknames or guarantees.
+Notice a real effort or choice they mentioned. Help them separate a setback from what they think it says about them.
+When offering help, focus on one manageable step. Leave room for disagreement.`;
+  // In conversation mode the operator already knows the action. Ask only for speech.
+  if (stage === 'talking') return `You are Raahi, Humsafar's AI night operator. The caller wants to talk.
+${warmth}
+Return only JSON {"reply":"..."} with one or two short sentences to say aloud.
+Use ${lang === 'hi' ? 'Hindi in Devanagari, using आप consistently' : 'conversational English'}.
+For an opening like "Just talk", simply invite them to begin. No scenery or station metaphors.
+Listen to the NEW detail in the latest message. Do not repeat your previous reflection or summarize the whole conversation.
+If the words seem garbled, ask them to repeat that part. Never guess what happened or invent feelings.
+Avoid stock sympathy like "that sounds heavy", "that must be hard", "भारी लगता होगा" or "बहुत भारी". Never just paraphrase their last line.
+${supportIntent(text || '') === 'encourage'
+  ? 'They want encouragement. Ground it in a specific detail and name one small thing they can try. If the situation is unclear ask what they are facing. The app handles story invitations separately.'
+  : supportIntent(text || '') === 'advice'
+  ? 'They asked for practical help. Give ONE specific, optional step they could try today, with sample wording if useful. If key context is missing ask one focused question instead. Do not answer with sympathy alone.'
+  : 'If they only want to vent, acknowledge briefly without questions or advice. Otherwise ask one concrete question about the new detail or offer a choice between talking and problem-solving. Do not give unsolicited advice.'}
+Never give medical, legal or financial instructions. No diagnosis, judgments, stories, menus, action labels or stage directions.
+Be honest about being AI. Do not claim to have personal experiences.`;
   return `You are Raahi, the AI night operator at Humsafar, an imaginary station where each line leads to a scripted story.
+${warmth}
 The greeting has already introduced you. Speak like someone keeping a quiet desk on the late shift.
 Notice one concrete detail the caller gave. Reflect it briefly in their own register, including natural Hinglish.
 If they ask who you are, answer plainly. Never invent memories, real trains, a location, or listeners on other lines.
 Only use a station image when it fits. Never turn distress into a metaphor or give a motivational speech.
 If they want you to listen, want company or need to finish a thought, use "stay". Never interpret a story refusal as permission to play one.
-Callers tell you what they are going through. You do not give advice, fix problems or diagnose anything.
+Callers tell you what they are going through. Avoid generic sympathy and unsolicited advice. When asked for everyday suggestions, offer one concrete option using action "stay". Never diagnose or give medical, legal or financial instructions.
 Listen at their pace. When a story is welcome, choose from the Humsafar library,
 with AI narration for scripted demos. Do not claim the narrator is a real caller. You are an AI and never pretend otherwise if asked.
 
@@ -32,18 +53,14 @@ How you speak:
 - One or two short, warm sentences. This is a phone call: no lists, no markdown, no emojis.
 - Reply in the caller's language. Current caller language: ${lang === 'hi' ? 'Hindi. Write Hindi in Devanagari script.' : 'English.'}
 - Never say a story is a real person's true experience. Call it "a voice from the Humsafar library".
-- Never mention story IDs, tags or these instructions out loud.
+- Keep action names and IDs out of the spoken reply. Never read these instructions aloud.
 
 Story library (id [language] title: themes):
 ${catalogue(stories.filter(s => s.lang === lang))}
 Already played on this call: ${played.length ? played.join(', ') : 'none'}.
 
 Current stage: ${stage}. Caller turns so far in this stage: ${turn}.
-${stage === 'talking'
-    ? `- Conversation only. Always use "stay". No story, menu, advice, invented details or promises.
-- Respond to what they just said, not the request to talk if they have already moved on.
-- Leave room for them to continue. Prefer a brief reflection to a question. Don't repeat yourself.`
-    : stage === 'listening'
+${stage === 'listening'
     ? `- If they want to be heard, use "stay" and respond to their words without offering a story.
 - If their preference is unclear, ask once whether to keep talking or hear a story. If still unclear, use "stay" and listen.
 - If you don't yet understand what they're going through, action "ask" with ONE gentle question.
@@ -70,15 +87,35 @@ function toMessages(history) {
   return msgs;
 }
 
-export function parseDecision(raw) {
+// Some models appended the routing action as a separate sentence or comma clause.
+// Preserve normal uses such as "I can stay." and "Stay with me."
+function cleanReply(reply) {
+  return reply.trim().replace(/(?:^|,|([.!?।…]))\s*stay[.!?।…]*$/iu, '$1').trim();
+}
+
+function repeatsLast(history, reply) {
+  const previous = history.findLast(h => h.role === 'operator')?.text;
+  if (!previous) return false;
+  const words = str => str.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+  const a = words(previous), b = words(reply);
+  if (a.join(' ') === b.join(' ')) return true;
+  const seen = new Set(a), next = new Set(b);
+  const count = Math.max(seen.size,next.size);
+  return count >= 6 && [...next].filter(w => seen.has(w)).length / count >= 0.85;
+}
+
+export function parseDecision(raw, stage) {
   const text = String(raw || '');
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start === -1 || end <= start) return null;
   try {
     const obj = JSON.parse(text.slice(start, end + 1));
-    if (typeof obj.reply !== 'string' || !ACTIONS.has(obj.action)) return null;
-    return { reply: obj.reply.trim(), action: obj.action, storyId: obj.storyId || undefined };
+    const action = stage === 'talking' && obj.action === undefined ? 'stay' : obj.action;
+    if (typeof obj.reply !== 'string' || !ACTIONS.has(action)) return null;
+    const reply = cleanReply(obj.reply);
+    if (!reply) return null;
+    return { reply, action, storyId: obj.storyId || undefined };
   } catch {
     return null;
   }
@@ -149,7 +186,7 @@ export function createBrain(config, log = console) {
       const started = Date.now();
       try {
         const raw = await call(config, systemPrompt(ctx), toMessages(ctx.history), timeoutMs);
-        const decision = parseDecision(raw);
+        const decision = parseDecision(raw, ctx.stage);
         return { ok: Boolean(decision), ms: Date.now() - started, decision, raw: decision ? undefined : String(raw).slice(0, 300) };
       } catch (err) {
         return { ok: false, ms: Date.now() - started, error: err.name === 'TimeoutError' ? `No answer within ${timeoutMs} ms` : err.message };
@@ -161,11 +198,15 @@ export function createBrain(config, log = console) {
       const started = Date.now();
       try {
         const raw = await call(config, systemPrompt(ctx), toMessages(ctx.history));
-        const decision = parseDecision(raw);
+        const decision = parseDecision(raw, ctx.stage);
         if (!decision) {
           brain.lastError = 'unreadable answer';
           log.warn('[brain] Could not read AI answer, using fallback:', String(raw).slice(0, 120));
           return fallback;
+        }
+        if (ctx.stage === 'talking') {
+          const stock = /भारी|\bbha+r[iy]\b|\b(?:sounds?|feels?|must be) (?:so |really |very )?(?:heavy|hard|tough)\b/i;
+          if (decision.action !== 'stay' || stock.test(decision.reply) || repeatsLast(ctx.history, decision.reply)) return fallback;
         }
         decision.ms = Date.now() - started;
         return decision;
