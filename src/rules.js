@@ -42,13 +42,15 @@ export function detectIntent(text) {
 export function supportIntent(text) {
   const s = text.toLowerCase().replace(/[’']/g,'').replace(/\s+/g,' ');
   if (/\b(?:just listen|only listen|hear me out|bas suno|sirf suno|meri baat suno)\b|(?:बस|सिर्फ़?|मेरी बात) सुन|\b(?:no|without|dont|do not|not looking for)\b.{0,22}\b(?:advice|suggestions?|solutions?|tips?)\b|(?:advice|salah|सलाह|सुझाव).{0,12}(?:nahi|nhi|mat\b|नहीं|मत)/u.test(s)) return 'listen';
+  if (/\b(?:dont|do not|no)\b.{0,12}\bmotivat|(?:motivation|himmat|हिम्मत|मोटिवेशन).{0,12}(?:nahi|nhi|नहीं|मत)/u.test(s)) return 'listen';
+  if (/\b(?:motivate me|motivate (?:kar|karo|kr|kro)|need (?:some )?(?:motivation|encouragement)|encourage me|himmat (?:do|chahiye|badhao)|hausla do|motivation (?:do|chahiye))\b|हिम्मत (?:दो|बढ़ाओ|चाहिए)|हौसला (?:दो|बढ़ाओ)|मोटिवेट करो/u.test(s)) return 'encourage';
   if (/\b(?:what (?:should|can|could|do) i (?:do|say|try)|how (?:can|should|do) i (?!hear|listen|play|record)|(?:any|some|need|want|your|me) (?:advice|tips?|suggestions?)|advice (?:do|chahiye)|suggest (?:a|something)|kya (?:karu+n?|kru+n?|karna chahiye|bolu+n?)|kaise (?:karu+n?|kru+n?|handle|deal)|salah do|kuch suggest|aur kya kar sakta)\b|क्या (?:करूँ|करूं|करना चाहिए|बोलूँ)|कैसे (?:करूँ|करूं|संभालूँ)|सलाह (?:दो|दीजिए|चाहिए)|सुझाव (?:दो|दीजिए)/u.test(s)) return 'advice';
   return null;
 }
 
 function practicalReply(lang, history, text) {
   const hi = lang === 'hi';
-  const last = history.findLast(h=>h.role==='operator')?.text;
+  const last = history.findLast(h=>h.role==='operator' && !h.invitation)?.text;
   const choose = (first,second) => first === last ? second : first;
   // Look for the latest recognizable topic, never infer it from our own words.
   for (const detail of [text,...history.filter(h=>h.role==='caller').slice(-5).reverse().map(h=>h.text)]) {
@@ -105,6 +107,20 @@ export function listeningReply(lang, text, turn, history = []) {
   const intent = supportIntent(text);
   const last = history.findLast(h=>h.role==='operator')?.text || '';
   const accepted = /छोटा कदम सोचें|think through one next step/i.test(last) && /^(?:yes|sure|okay|haan|ha|हाँ|हां|बताओ|batao)(?: please)?[.!।]*$/i.test(text);
+  if (intent === 'encourage') {
+    const recent = history.filter(h=>h.role==='caller').slice(-4).map(h=>h.text).join(' ') + ' ' + text;
+    const hindi = lang === 'hi';
+    if (/interview|इंटरव्यू/i.test(recent)) return hindi
+      ? 'एक इंटरव्यू में अटकने से आपकी सारी मेहनत गायब नहीं हो जाती। आज बस उस एक सवाल का जवाब अपने शब्दों में आज़माकर देखिए।'
+      : 'One rough interview can’t erase what you’ve learned. Try one answer again, in your own words, without the clock running.';
+    if (/job|placement|behind|peeche|pichhe|नौकरी|पीछे|जॉब/i.test(recent)) return hindi
+      ? 'दोस्तों की तारीख़ अलग है, आपकी अलग। एक काम याद कीजिए जो आज आप कर लेते हैं और छह महीने पहले मुश्किल लगता था।'
+      : 'Your friends’ timelines don’t measure your progress. Try naming one thing you can do now that felt out of reach six months ago.';
+    if (/alone|lonely|akela|akeli|अकेल|homesick/i.test(recent)) return hindi
+      ? 'आपने अभी अपने अकेलेपन को शब्द दिए। यही बात किसी अपने को एक छोटे से मैसेज में भी कह सकते हैं।'
+      : 'You just put loneliness into words. That same sentence could be the start of a message to someone you trust.';
+    return hindi ? 'आपने बात शुरू की, ये भी एक कदम है। अभी सबसे मुश्किल हिस्सा कौन सा है?' : 'You found the words to ask for support. Which part feels hardest to face right now?';
+  }
   if (intent === 'advice' || accepted) return practicalReply(lang,history,text);
   if (intent === 'listen') return lang === 'hi' ? 'हाँ, मैं सुन रहा हूँ।' : 'Of course. I’m listening.';
   const hi = lang === 'hi';

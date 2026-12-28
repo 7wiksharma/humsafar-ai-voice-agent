@@ -448,3 +448,43 @@ test('a help request never overrides crisis handling',async()=>{
   await op.handleUtterance('I want to die, what should I do?');
   assert.equal(op.state.stage,'safety');
 });
+
+test('encouragement offers a matching story and waits for consent in both languages',async()=>{
+  for (const [topic,request,yes,id] of [
+    ['Main sabse peeche rah gaya hoon','Bhai thodi himmat do','Haan, sunao','hi-13'],
+    ['I feel behind my friends','Can you motivate me?','Yes please','en-03'],
+    ['मैं सबसे पीछे रह गया हूँ','थोड़ी हिम्मत दो','हाँ सुनाओ','hi-13'],
+  ]) {
+    const {op}=setup();
+    await op.handleUtterance('Just talk');
+    await op.handleUtterance(topic);
+    const offer=await op.handleUtterance(request);
+    assert.match(offer.at(-1).text,/सुनाऊँ|Want to hear/);
+    assert.deepEqual(op.state.played,[]);
+    const actions=await op.handleUtterance(yes);
+    assert.equal(actions[1].storyId,id);
+    assert.equal(actions.at(-1).reflection,base.find(s=>s.id===id).reflection);
+    assert.ok(actions.at(-1).text.startsWith(actions.at(-1).reflection));
+    assert.ok(!op.handleDtmf('3').some(a=>a.reflection));
+  }
+});
+
+test('declining an invitation clears it and a crisis overrides a pending story',async()=>{
+  for (const response of ['No thanks, just listen','I want to die']) {
+    const {op}=setup();
+    await op.handleUtterance('I feel behind my friends. Motivate me');
+    assert.match(op.state.history.at(-1).text,/Want to hear/);
+    await op.handleUtterance(response);
+    await op.handleUtterance('yes');
+    assert.deepEqual(op.state.played,[]);
+    assert.equal(op.state.stage,response.startsWith('No')?'talking':'safety');
+  }
+});
+
+test('each story has a distinct short closing in its own language',()=>{
+  assert.equal(new Set(base.map(s=>s.reflection)).size, base.length);
+  for(const s of base){
+    assert.ok(s.reflection.length>30 && s.reflection.length<210);
+    assert.equal(/[\u0900-\u097f]/.test(s.reflection),s.lang==='hi');
+  }
+});
