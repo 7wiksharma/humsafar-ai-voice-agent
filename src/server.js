@@ -69,8 +69,8 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
   }
   app.get('/demo', (req, res) => res.set(privateHeaders).type('html').send(tryPage(null)));
   app.get('/demo-library.json', (req, res) => res.json(stories.filter(s => s.demo === true)
-    .map(({ id, lang, title, text, spokenText, reflection, keywords, perspective, otherSide, later }) =>
-      ({ id, lang, title, text, spokenText, reflection, keywords, perspective, otherSide, later }))));
+    .map(({ id, demo, lang, title, text, spokenText, reflection, keywords, perspective, otherSide, later }) =>
+      ({ id, demo, lang, title, text, spokenText, reflection, keywords, perspective, otherSide, later }))));
   app.get('/library.json', (req, res) => res.json(stories.filter(s => s.demo === true)
     .map(({ lang, title, text, spokenText, perspective, otherSide, later }) => ({
       lang, title, text: spokenText || text, perspective, otherSide, later,

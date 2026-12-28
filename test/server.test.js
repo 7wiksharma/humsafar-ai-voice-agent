@@ -198,5 +198,10 @@ test('public browser demo uses only local rules and scripted stories', async () 
   await op.handleUtterance('I froze during a presentation', 'en');
   const answer = await op.handleUtterance('My manager had to finish it', 'en');
   assert.ok(answer.some(a => a.type === 'say' && a.storyId === 'en-04'));
+  assert.ok(answer.at(-1).reflection);
+  const talk = createOperator({stories,brain:{decide:mockDecide}});
+  const offer = await talk.handleUtterance('I feel behind my friends. Motivate me');
+  assert.match(offer.at(-1).text,/Want to hear/);
+  assert.ok((await talk.handleUtterance('yes')).at(-1).reflection);
   assert.ok(op.handleDtmf('3').some(a => a.scene === 'otherSide'));
 });
