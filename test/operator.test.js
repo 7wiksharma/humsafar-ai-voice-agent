@@ -317,7 +317,7 @@ test('fresh details after a story take priority over previous topics', async () 
 
 test('a refusal after playback does not queue another story', async () => {
   const {op} = setup();
-  await op.handleUtterance('Just listen');
+  await op.handleUtterance('Just a story');
   for (const text of ["I don't want another story", 'aur kahani nahi sunni', 'एक और कहानी नहीं सुननी']) {
     const actions = await op.handleUtterance(text);
     assert.deepEqual(types(actions), ['say']);
@@ -333,4 +333,58 @@ test('browser keypad retains detected Hindi despite initial English selector', a
   await op.handleUtterance('बस कहानी सुनाओ');
   const local = new Function('operator','stories', "let lang='en', pendingVoice, cloud={};" + turn + ';return localTurn')(op,base);
   assert.equal((await local({digit:'1'})).actions[1].lang, 'hi');
+});
+
+test('listening is sticky across turns and can switch to a relevant story on request', async () => {
+  for (const [start,detail,next,id] of [
+    ['Just listen','I got hurt yesterday and nobody asked','Can I hear a story now?', 'en-12'],
+    ['Yaar bas baat karni hai','Mujhe lagta hai main pichhe rah gaya hoon','Ab kahani sunao','hi-13'],
+    ['बस मेरी बात सुनो','लगता है मैं पीछे रह गया हूँ','अब कहानी सुनाओ','hi-13'],
+  ]) {
+    const {op} = setup();
+    for (const text of [start,detail,'...']) {
+      assert.deepEqual(types(await op.handleUtterance(text)),['say']);
+      assert.equal(op.state.stage,'talking');
+      assert.deepEqual(op.state.played,[]);
+    }
+    assert.equal((await op.handleUtterance(next))[1].storyId,id);
+    assert.equal(op.state.stage,'after_story');
+  }
+});
+
+test('talking can resume after a story even when the model insists on playback', async () => {
+  const {op}=setup({brain:{decide:()=>({action:'connect',reply:'Playing now.'})}});
+  await op.handleUtterance('Tell me a story');
+  for (const text of ['No more stories please','I lost my job','And nobody knows']) {
+    const actions=await op.handleUtterance(text);
+    assert.deepEqual(types(actions),['say']);
+    assert.notEqual(actions[0].text,'Playing now.');
+    assert.equal(op.state.stage,'talking');
+  }
+  assert.equal(op.state.played.length,1);
+  assert.equal(op.handleDtmf('0').at(-1).handoff.action,'goodbye');
+});
+
+test('talking respects safety and does not let story requests escape it',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Can I vent?');
+  await op.handleUtterance('I want to die');
+  await op.handleUtterance('Just a story');
+  assert.equal(op.state.stage,'safety');
+  assert.deepEqual(op.state.played,[]);
+});
+
+test('unclear local opening offers a choice and respects a short answer',async()=>{
+  const {op}=setup();
+  assert.match((await op.handleUtterance('Not sure today'))[0].text,/talk.*story/);
+  await op.handleUtterance('Talk');
+  assert.equal(op.state.stage,'talking');
+});
+
+test('two vague answers never default to a layoff and a later topic wins',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Hmm');
+  await op.handleUtterance('I really cannot explain');
+  assert.equal(op.state.stage,'talking');
+  assert.equal((await op.handleUtterance('Tell me a story about a presentation'))[1].storyId,'en-04');
 });

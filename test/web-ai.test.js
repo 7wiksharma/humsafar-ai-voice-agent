@@ -61,3 +61,11 @@ test('mocked Gemini and free ElevenLabs use distinct voices and cache fixed scri
   assert.equal(speech.length,2);
   assert.notEqual(speech[0],speech[1]);
 });
+
+test('talk-only mode discards a model story and never synthesizes its bridge',async t=>{
+  const {urls,post}=await fixture(t,{});
+  const answer=await (await post('reply',{...body,talking:true})).json();
+  assert.equal(answer.decision,null);
+  assert.equal(answer.audio,null);
+  assert.equal(urls.length,1);
+});

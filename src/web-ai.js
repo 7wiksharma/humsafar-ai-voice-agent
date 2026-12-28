@@ -68,7 +68,8 @@ export function webAI(config, library, limit) {
     res.json({audio:await voice(script,true)});
   });
   router.post('/reply', async (req,res) => {
-    const {messages,lang,read,consent} = req.body || {};
+    const {messages,lang,read,consent,talking} = req.body || {};
+    const stage = talking === true ? 'talking' : 'listening';
     if (consent !== true || !['hi','en'].includes(lang) || !Array.isArray(messages) ||
         !messages.length || messages.length > 2 ||
         messages.some(t => typeof t !== 'string' || !t.trim() || t.length>1000 || isCrisis(t))) return res.sendStatus(400);
@@ -78,15 +79,16 @@ export function webAI(config, library, limit) {
     if (gemini && calls < 30) {
       calls++;
       const history = messages.map(text=>({role:'caller',text}));
-      const result = await gemini.decide({lang,history,turn:messages.length-1,stage:'listening',
+      const result = await gemini.decide({lang,history,turn:messages.length-1,stage,
         stories,played:[],text:messages.at(-1),allText:messages.join(' ')});
-      if (result.ms !== undefined && ['ask','connect'].includes(result.action) &&
-          (messages.length === 1 || result.action === 'connect') && result.reply &&
+      const allowed = stage === 'talking' ? ['stay'] : messages.length === 1 ? ['ask','stay','connect'] : ['stay','connect'];
+      if (result.ms !== undefined && allowed.includes(result.action) && result.reply &&
           result.reply.length <= 300 && !isCrisis(result.reply)) {
         decision = {action:result.action, reply:result.reply,
           storyId:stories.find(s=>s.id===result.storyId)?.id};
       }
     }
+    if (stage === 'talking' && !decision) return res.json({decision:null,audio:null});
     // Never offer a public arbitrary text-to-speech endpoint.
     const reply = decision?.reply || line(lang,messages.length===1?'ask':'connect');
     res.json({decision,reply,audio:read===true ? await voice(reply) : null});

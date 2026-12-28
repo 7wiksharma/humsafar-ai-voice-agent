@@ -37,20 +37,68 @@ export function detectIntent(text) {
   return null;
 }
 
+// Interpret spoken preferences before the model, including after playback.
+// A story refusal wins over words like "another" in the same sentence.
+export function preference(text) {
+  const s = text.toLowerCase().replace(/[’']/g, '').replace(/[,.!?।…]+/g,' ').replace(/\s+/g,' ').trim();
+  const decline = [
+    /\b(?:no (?:more )?(?:stories|story)|not a story)\b/,
+    /\b(?:dont|do not|not ready for|not in the mood for|skip|stop|without)\b.{0,32}\b(?:stories|story|another)\b/,
+    /(?:kahaani|kahani|story|कहानी|स्टोरी).{0,18}(?:nahi|nhi|नहीं|मत|\bmat\b)|mat sunao|मत सुनाओ/,
+    /^(?:not now|abhi nahi|अभी नहीं|no thanks|no thank you)$/,
+  ];
+  if (decline.some(re=>re.test(s))) return 'talk';
+
+  if (/^(?:i )?(?:dont|do not) want to talk(?: right now)?$/.test(s)) return 'pause';
+  const talk = [
+    /^(?:talk|vent|chat|keep listening|baat|बात|बातचीत|suno|सुनो)$/,
+    /\b(?:just listen(?! to a story)|listen to me|hear me out|let me (?:finish|vent)|keep talking|not done (?:talking|yet)|more to say)\b/,
+    /\b(?:just|want to|wanna|need to|can i|can we|rather) (?:talk|vent|chat)\b|\bsomeone to (?:listen|talk to)\b/,
+    /\b(?:baat|bat) (?:karni|krni|karna|karo|karein|karu)\b|\b(?:bas|sirf|meri baat) (?:suno|sun lo|sunni)\b/,
+    /बात (?:करनी|करना|करो|करूँ|करें)|(?:बस|सिर्फ़?|मेरी बात) सुन(?:ो| लो|िए)/,
+  ];
+  if (talk.some(re=>re.test(s))) return 'talk';
+
+  const request = s.replace(/^(?:okay |ok |haan |हाँ |yes |raahi |राही |please |now |ab |अब )+/u,'').replace(/ (?:now|please)$/,'');
+  const story = [
+    /^(?:(?:can (?:you|i)|could you|id like to|i (?:just )?want to) )?(?:(?:tell me|play|hear|listen to) )?(?:just )?(?:a |the |another |one more )?story$/,
+    /^(?:i (?:just )?want to listen|another one|one more|im ready for a story)$/,
+    /^(?:mujhe |muje |bas |sirf )?(?:ek |koi )?(?:kahaani|kahani|story)(?: sunao| suna do| sunni hai)?$/,
+    /^(?:मुझे |बस |सिर्फ़? )?(?:एक |कोई )?(?:कहानी|स्टोरी)(?: सुनाओ| सुना दो| सुननी है)?$/,
+  ];
+  if (story.some(re=>re.test(request))) return 'story';
+  if (/^(?:tell me|play|can i hear|can you tell me) (?:a|another) story about .+/.test(request)) return 'story';
+  return null;
+}
+
+export function listeningReply(lang, text, turn) {
+  const hi = lang === 'hi';
+  if (!turn && text.split(/\s+/).length < 9) return hi ? 'हाँ, मैं सुन रहा हूँ। जहाँ से मन करे, शुरू कीजिए।' : 'Of course. I’m listening. Start wherever you like.';
+  if (turn <= 1 && /behind|pichhe|peeche|पीछे|aage nikal|आगे निकल/i.test(text))
+    return hi ? 'जब लगता है कि सब आगे निकल गए हैं, तो अपने बारे में सोचना भी मुश्किल हो सकता है।' : 'It can be hard to see your own progress when everyone else seems ahead.';
+  if (turn <= 1 && /nobody asked|no one asked|kisi ne nahi|किसी ने नहीं/i.test(text))
+    return hi ? 'आप चाह रहे थे कि कोई एक बार पूछ ले कि आप कैसे हैं।' : 'It sounds like even one person checking in would have mattered.';
+  const replies = hi ? ['मैं यहीं हूँ।', 'फिर क्या हुआ?', 'हम्म। आराम से बताइए।', 'मैं सुन रहा हूँ।']
+    : ['I’m here.', 'What happened next?', 'Take your time.', 'I’m listening.'];
+  return replies[turn % replies.length];
+}
+
 // ---------- Mock brain ----------
 export function mockDecide({ stage, lang, text, allText, turn, stories, played }) {
   // `text` = what the caller just said; `allText` = everything they've said on this call.
+  if (stage === 'talking') return {action:'stay',reply:listeningReply(lang,text,turn)};
   const context = allText || text;
   if (stage === 'listening') {
+    if (!stories.some(s => s.lang === lang && scoreStory(s,context))) {
+      if (turn > 0) return {action:'stay',reply:listeningReply(lang,text,turn)};
+      const reply = lang === 'hi' ? 'अभी बस बात करें, या कोई कहानी सुनना चाहेंगे?' : 'Would you like to talk for a bit, or hear a story?';
+      return { action:'ask', reply };
+    }
     if (turn === 0 && String(text).trim().split(/\s+/).length < 25) {
       return { reply: line(lang, 'ask'), action: 'ask' };
     }
     const story = pickStory(stories, context, { lang, exclude: played });
     return { reply: line(lang, 'connect'), action: 'connect', storyId: story?.id };
-  }
-  // A refusal can contain a menu keyword such as "another".
-  if (/(?:don['’]?t|do not|no more|stop).{0,32}(?:story|stories|another)|(?:kahani|कहानी).{0,15}(?:nahi|nhi|नहीं|mat sunao|मत सुनाओ)/iu.test(text)) {
-    return { action: 'stay', reply: lang === 'hi' ? 'ठीक है। मैं सुन रहा हूँ।' : 'Okay. I’m listening.' };
   }
   // after_story
   const intent = detectIntent(text);
