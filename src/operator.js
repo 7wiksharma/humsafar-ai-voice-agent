@@ -7,6 +7,7 @@
 // It knows nothing about Twilio or WebSockets, so the typing simulator and the
 // tests can drive it exactly like a real call does.
 
+import { practiceCommand, opening, practiceFeedback } from './practice.js';
 import { detectLang } from './lang.js';
 import { isCrisis, HELPLINE, SAFETY_FOLLOW_UP } from './safety.js';
 import { pickStory, scoreStory } from './matcher.js';
@@ -47,7 +48,7 @@ export function speakingMs(text) {
 
 export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, log = console }) {
   const state = {
-    stage: 'listening', // listening | talking | after_story | safety | ended
+    stage: 'listening', // listening | talking | practice | after_story | safety | ended
     lang: 'en',
     turn: 0,           // caller turns in the current stage
     history: [],       // [{role, text}]
@@ -107,7 +108,28 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     if (story.later && !heard.has('4')) {
       parts.push(hi ? 'आगे क्या हुआ, उसके लिए चार।' : 'Four to hear what happened later.');
     }
+    if (opening(story)) parts.push(hi ? 'बात शुरू करने की प्रैक्टिस के लिए पाँच।' : 'Five to practice a first line.');
+    if (story.reflection) parts.push(hi ? 'मेरी आख़िरी बात फिर सुनने के लिए छह।' : 'Six repeats my closing thought.');
     return [...parts, MENU[story.lang]].join(' ');
+  }
+
+  function practiceControl(digit) {
+    if (!currentStory) return [];
+    const lang = currentStory.lang;
+    state.lang = lang;
+    if (digit === '6' && currentStory.reflection) return [say(currentStory.reflection, lang)];
+    if (digit === '5' && opening(currentStory)) {
+      state.stage = 'practice';
+      return [{type:'say',text:opening(currentStory),lang}];
+    }
+    return [];
+  }
+
+  function finishPractice(text) {
+    state.stage = 'after_story';
+    const lang = state.lang = currentStory.lang;
+    const hint = lang === 'hi' ? 'दोबारा कोशिश के लिए पाँच, अलविदा के लिए शून्य।' : 'Five to try again, zero to say goodbye.';
+    return [{type:'say',text:practiceFeedback(text,lang)+' '+hint,lang}];
   }
 
   function playScene(digit) {
@@ -154,9 +176,12 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     const text = String(rawText || '').trim();
     if (!text || state.stage === 'ended') return [];
     state.lang = detectLang(text, twilioLang, state.lang);
-    state.history.push({ role: 'caller', text });
-    state.callerText.push(text);
-    onEvent({ kind: 'caller', text, lang: state.lang });
+    // Keep rehearsals out of story matching, model history and transcript events.
+    if (state.stage !== 'practice') {
+      state.history.push({ role: 'caller', text });
+      state.callerText.push(text);
+      onEvent({ kind: 'caller', text, lang: state.lang });
+    }
 
     // 1. Safety always comes first, and once triggered the call stays in safety mode.
     if (state.stage === 'safety' || isCrisis(text)) {
@@ -172,6 +197,15 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
 
     // Only match standalone requests, not phrases like "my friend said goodbye".
     if (/^(?:bye|good\s*bye|hang up|end (?:the )?call|alvida|अलविदा)[.!?।]*$/i.test(text)) return goodbye();
+
+    if (state.stage === 'practice') {
+      if (practiceCommand(text)==='5') return practiceControl('5');
+      return finishPractice(text);
+    }
+    if (state.stage === 'after_story') {
+      const command = practiceCommand(text);
+      if (command) return practiceControl(command);
+    }
 
     // An invitation expires after one turn, including on a refusal or topic change.
     const offer = offeredStory;
@@ -277,9 +311,15 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
 
   function handleDtmf(digit) {
     if (state.stage === 'ended') return [];
+    if (state.stage === 'practice' && digit !== '0') {
+      if (digit === '9') return finishPractice('back');
+      if (digit === '5') return practiceControl('5');
+      return [{type:'say',lang:state.lang,text:state.lang==='hi'?'वापस जाने के लिए नौ दबाएँ।':'Press nine to return.'}];
+    }
     if (state.stage !== 'after_story' && digit !== '0') return [];
     onEvent({ kind: 'dtmf', digit });
     if (digit === '0') return goodbye();
+    if (digit === '5' || digit === '6') return practiceControl(digit);
     if (digit === '3' || digit === '4') return playScene(digit);
     if (digit === '1') return [say(line(state.lang, 'another')), ...storyActions()];
     if (digit === '2') {

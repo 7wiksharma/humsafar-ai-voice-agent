@@ -64,7 +64,7 @@ export function createServer(config = loadConfig(), { brain, log = console } = {
   // Serve only the dedicated homepage and explicitly scripted stories.
   app.use(express.static(fileURLToPath(new URL('../public/site/', import.meta.url))));
   // Public, browser-only operator. No credentials, server brain or live feed.
-  for (const name of ['operator', 'rules', 'safety', 'lang', 'matcher']) {
+  for (const name of ['operator', 'rules', 'safety', 'lang', 'matcher', 'practice']) {
     app.get('/demo-lib/' + name + '.js', (req, res) => res.sendFile(fileURLToPath(new URL('./' + name + '.js', import.meta.url))));
   }
   app.get('/demo', (req, res) => res.set(privateHeaders).type('html').send(tryPage(null)));

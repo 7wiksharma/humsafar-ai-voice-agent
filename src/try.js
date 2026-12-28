@@ -76,7 +76,7 @@ ${demo ? `<div class="note" id="cloudChoice" hidden>
   <div id="call"><button id="start">${demo ? 'Start free demo' : 'Call Humsafar'}</button></div>
   <div id="talk" style="display:none">
     ${demo ? '<div id="playback"><button id="talkOnly">Just talk</button> <button id="listenOnly">Just a story</button><button id="cut" hidden>Stop speaking</button><button id="repeat" hidden>Replay narration</button></div>' : ''}
-    <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="3">3 · other side</button><button data-d="4">4 · later</button><button data-d="0">0 · goodbye</button></div>
+    <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="3">3 · other side</button><button data-d="4">4 · later</button><button data-d="5">5 · Practice</button><button data-d="6">6 · Last thought</button><button data-d="9" hidden>9 · Back</button><button data-d="0">0 · goodbye</button></div>
     <div class="row"><button id="mic" aria-label="Speak">🎙</button><input id="text" placeholder="…or type here" aria-label="Message" maxlength="1000" enterkeyhint="send"><button id="send">Send</button></div>
   </div>
   <div id="status"></div>
@@ -307,8 +307,17 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
     document.getElementById('listenOnly').hidden=!['listening','talking'].includes(data.stage);
     document.getElementById('talkOnly').hidden=!['listening','after_story'].includes(data.stage);
   }
+  const practicing = data.stage === 'practice';
   const canPlay = data.stage === 'after_story';
-  if(!canPlay) lastStory=null;
+  const keys = document.getElementById('keys');
+  for (const button of document.querySelectorAll('#keys button')) {
+    const d = button.dataset.d;
+    button.hidden = practicing ? !['0','9'].includes(d) : d==='9';
+    const labels = data.lang==='hi' ? {'5':'पहली लाइन','6':'आख़िरी बात','9':'वापस'} : {'5':'Practice','6':'Last thought','9':'Back'};
+    if(labels[d]) button.textContent=d+' · '+labels[d];
+  }
+  keys.style.display = canPlay || practicing ? 'flex' : 'none';
+  if(!canPlay && !practicing) lastStory=null;
   // Keep terminal and safety messages out of the replay queue.
   if(canPlay){
     const scene=data.actions.find(a=>a.storyId && a.type==='say');
@@ -338,7 +347,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   if(token!==generation)return;
   controls(false);
   if (data.stage === 'safety') add('<div class="safety">Safety mode: stories paused, helpline given.</div>');
-  document.getElementById('keys').style.display = data.stage === 'after_story' && !ended ? 'flex' : 'none';
+  keys.style.display = (canPlay || practicing) && !ended ? 'flex' : 'none';
   const current=feed.querySelector('.story');
   if(current && data.stage==='after_story' && !data.actions.some(a=>a.reflection) && data.actions.some(a=>a.storyId)) {
     const storiesShown=feed.querySelectorAll('.story');
@@ -346,6 +355,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   } else feed.scrollTop = feed.scrollHeight;
   busy = false;
   if (ended) { document.getElementById('talk').style.display = 'none'; document.getElementById('call').style.display = ''; document.getElementById('start').textContent = 'Start again'; }
+  else if(practicing) status(data.lang==='hi'?'अपनी पहली लाइन बोलें या लिखें।':'Say or type your opening line.');
   else status('Type a reply or tap the mic.');
 }
 
