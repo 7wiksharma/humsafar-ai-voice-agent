@@ -119,8 +119,8 @@ async function localTurn(body) {
       mode.textContent = pendingVoice.decision ? 'Gemini' : 'Local matching';
       return pendingVoice.decision || local;
     }}});
+    operator.state.lang = lang;
   }
-  operator.state.lang = lang;
   const actions = body.digit ? operator.handleDtmf(body.digit) : await operator.handleUtterance(body.text,lang);
   for (const a of actions) if (a.storyId) a.title = stories.find(s => s.id === a.storyId)?.title;
   if (pendingVoice?.audio && pendingVoice.reply === actions[0]?.text) actions[0].audio = pendingVoice.audio;
@@ -206,6 +206,7 @@ const status = (t) => { statusEl.textContent = t || ''; };
 
 document.querySelectorAll('.lang button').forEach((b) => b.onclick = () => {
   lang = b.dataset.l;
+  ${demo ? 'if (operator) operator.state.lang = lang;' : ''}
   if(cut)document.getElementById('listenOnly').textContent=lang==='hi'?'बस कहानी सुनाओ':'Just a story';
   document.querySelectorAll('.lang button').forEach((x) => x.classList.toggle('on', x === b));
 });

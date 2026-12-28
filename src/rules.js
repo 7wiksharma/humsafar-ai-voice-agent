@@ -1,4 +1,4 @@
-import { pickStory } from './matcher.js';
+import { pickStory, scoreStory } from './matcher.js';
 // ---------- Lines the mock brain uses ----------
 const LINES = {
   en: {
@@ -48,6 +48,10 @@ export function mockDecide({ stage, lang, text, allText, turn, stories, played }
     const story = pickStory(stories, context, { lang, exclude: played });
     return { reply: line(lang, 'connect'), action: 'connect', storyId: story?.id };
   }
+  // A refusal can contain a menu keyword such as "another".
+  if (/(?:don['’]?t|do not|no more|stop).{0,32}(?:story|stories|another)|(?:kahani|कहानी).{0,15}(?:nahi|nhi|नहीं|mat sunao|मत सुनाओ)/iu.test(text)) {
+    return { action: 'stay', reply: lang === 'hi' ? 'ठीक है। मैं सुन रहा हूँ।' : 'Okay. I’m listening.' };
+  }
   // after_story
   const intent = detectIntent(text);
   if (intent === 'another') {
@@ -55,5 +59,16 @@ export function mockDecide({ stage, lang, text, allText, turn, stories, played }
     return { reply: line(lang, 'another'), action: 'another', storyId: story?.id };
   }
   if (intent) return { reply: line(lang, intent), action: intent };
+  // New details after playback should outweigh older topics. Avoid matching
+  // acknowledgements or an explicit refusal to another unsolicited story.
+  if (text.trim().split(/\s+/).length >= 5 &&
+      !/\b(?:stop|don't|do not|no more|not now|mat sunao)\b|मत सुनाओ|नहीं सुन/i.test(text)) {
+    const story = pickStory(stories, text, { lang, exclude: played });
+    if (story && scoreStory(story, text) >= 2) {
+      const reply = lang === 'hi' ? 'मैं सुन रहा हूँ। आपकी बात से एक और कहानी याद आई।'
+        : 'I’m listening. What you just said reminded me of this story.';
+      return { reply, action: 'another', storyId: story.id };
+    }
+  }
   return { reply: line(lang, 'stay'), action: 'stay' };
 }
