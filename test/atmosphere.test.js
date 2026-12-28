@@ -8,7 +8,7 @@ const local=()=>createOperator({stories,brain:{decide(){throw Error('Unexpected 
 
 test('Raahi accepts no-disclosure story requests in both languages',async()=>{
   assert.match(GREETING.en,/Raahi.*AI/);
-  for (const [text,lang] of [['Just listen','en'],['bas kahani sunao','hi'],['बस कहानी सुनाओ','hi']]){
+  for (const [text,lang] of [['Just a story','en'],['bas kahani sunao','hi'],['बस कहानी सुनाओ','hi']]){
     const actions=await local().handleUtterance(text,lang);
     assert.ok(actions[1].storyId);
     assert.equal(actions[1].lang,lang);
@@ -18,7 +18,7 @@ test('Raahi accepts no-disclosure story requests in both languages',async()=>{
 test('listening shortcut cannot restart stories in safety mode',async()=>{
   const op=local();
   await op.handleUtterance('I want to die');
-  const actions=await op.handleUtterance('Just listen');
+  const actions=await op.handleUtterance('Just a story');
   assert.equal(op.state.stage,'safety');
   assert.ok(!actions.some(a=>a.storyId));
 });

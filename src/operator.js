@@ -9,10 +9,10 @@
 
 import { detectLang } from './lang.js';
 import { isCrisis, HELPLINE, SAFETY_FOLLOW_UP } from './safety.js';
-import { pickStory } from './matcher.js';
-import { detectIntent, line } from './rules.js';
+import { pickStory, scoreStory } from './matcher.js';
+import { detectIntent, line, preference, listeningReply } from './rules.js';
 
-const MAX_LISTEN_TURNS = 2; // after this many caller turns we always connect a story
+const MAX_LISTEN_TURNS = 2; // applies only to the default story search
 
 export const GREETING = {
   en: "Humsafar line, namaste. I'm Raahi, your AI night operator. Our stories are scripted and AI voiced. Hindi or English, what stayed with you today?",
@@ -47,7 +47,7 @@ export function speakingMs(text) {
 
 export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, log = console }) {
   const state = {
-    stage: 'listening', // listening | after_story | safety | ended
+    stage: 'listening', // listening | talking | after_story | safety | ended
     lang: 'en',
     turn: 0,           // caller turns in the current stage
     history: [],       // [{role, text}]
@@ -150,12 +150,23 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
     // Only match standalone requests, not phrases like "my friend said goodbye".
     if (/^(?:bye|good\s*bye|hang up|end (?:the )?call|alvida|अलविदा)[.!?।]*$/i.test(text)) return goodbye();
 
-    // A caller can choose to listen without explaining their situation.
-    if (state.stage === 'listening' && /^(?:just listen|i (?:just )?want to listen|(?:please )?(?:play|tell me) a story|bas kahani sunao|बस कहानी सुनाओ|सिर्फ़? सुनना है)[.!?।]*$/iu.test(text)) {
+    const choice = preference(text);
+    if (choice && /\b(?:baat|suno|sunao|kahani|kahaani|sunni|nahi)\b/i.test(text)) state.lang = 'hi';
+    if (choice === 'pause') return [say(state.lang === 'hi' ? 'कोई जल्दी नहीं है। जब मन हो, बोलिए।' : 'No rush. Take your time.')];
+    if (choice === 'talk' && state.stage !== 'talking') {
+      state.stage = 'talking';
+      state.turn = 0;
+    }
+    if (choice === 'story') {
       const hi = state.lang === 'hi';
-      const intro = hi ? 'बिल्कुल। कुछ बताना ज़रूरी नहीं है। हमसफ़र की लाइब्रेरी से एक कहानी सुनिए।'
-        : 'Of course. No need to explain. Here’s an AI reading from the Humsafar story library.';
-      return [say(intro), ...storyActions(state.turn ? undefined : hi ? 'hi-11' : 'en-11')];
+      const intro = hi ? 'ज़रूर। हमसफ़र की लाइब्रेरी से एक कहानी सुनिए।'
+        : 'Of course. Here’s a story from the Humsafar library.';
+      // Respect a new topic before considering earlier messages in this session.
+      const topic = text.match(/story about (.+)/i)?.[1];
+      const context = topic || state.callerText.slice(-4,-1).join(' ');
+      const match = pickStory(stories, context, {lang:state.lang,exclude:state.played});
+      const preferred = match && scoreStory(match,context) ? match.id : hi ? 'hi-11' : 'en-11';
+      return [say(intro), ...storyActions(preferred)];
     }
 
     // Resolve story controls locally, after the safety check and before the model.
@@ -185,6 +196,15 @@ export function createOperator({ brain, stories, audioUrl, onEvent = () => {}, l
 
     // 3. Enforce the rules, whatever the AI said.
     let { action } = decision;
+    // Once someone asks to talk, only an explicit story request can restart playback.
+    if (state.stage === 'talking' || (state.stage === 'listening' && action === 'stay')) {
+      if (state.stage !== 'talking') {
+        state.stage = 'talking';
+        state.turn = 1;
+      }
+      const reply = action === 'stay' && decision.reply ? decision.reply : listeningReply(state.lang, text, state.turn - 1);
+      return [say(reply)];
+    }
     if (state.stage === 'listening') {
       if (action !== 'ask' || state.turn >= MAX_LISTEN_TURNS) action = 'connect';
     } else if (action === 'ask' || action === 'connect') {

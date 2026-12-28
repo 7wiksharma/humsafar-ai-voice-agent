@@ -75,7 +75,7 @@ ${demo ? `<div class="note" id="cloudChoice" hidden>
 <footer>
   <div id="call"><button id="start">${demo ? 'Start free demo' : 'Call Humsafar'}</button></div>
   <div id="talk" style="display:none">
-    ${demo ? '<div id="playback"><button id="listenOnly">Just a story</button><button id="cut" hidden>Stop speaking</button><button id="repeat" hidden>Replay narration</button></div>' : ''}
+    ${demo ? '<div id="playback"><button id="talkOnly">Just talk</button> <button id="listenOnly">Just a story</button><button id="cut" hidden>Stop speaking</button><button id="repeat" hidden>Replay narration</button></div>' : ''}
     <div id="keys"><button data-d="1">1 · another story</button><button data-d="2">2 · my story</button><button data-d="3">3 · other side</button><button data-d="4">4 · later</button><button data-d="0">0 · goodbye</button></div>
     <div class="row"><button id="mic" aria-label="Speak">🎙</button><input id="text" placeholder="…or type here" aria-label="Message" maxlength="1000" enterkeyhint="send"><button id="send">Send</button></div>
   </div>
@@ -113,9 +113,9 @@ async function localTurn(body) {
     stories = library;
     operator = createOperator({stories,brain:{async decide(ctx) {
       const local = mockDecide(ctx);
-      if (ctx.stage !== 'listening' || !cloud.checked) return local;
-      const messages = ctx.history.filter(h=>h.role==='caller').map(h=>h.text);
-      pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,read:!muted,consent:true});
+      if (!['listening','talking'].includes(ctx.stage) || !cloud.checked) return local;
+      const messages = ctx.history.filter(h=>h.role==='caller').slice(-2).map(h=>h.text);
+      pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,talking:ctx.stage==='talking',read:!muted,consent:true});
       mode.textContent = pendingVoice.decision ? 'Gemini' : 'Local matching';
       return pendingVoice.decision || local;
     }}});
@@ -207,6 +207,7 @@ const status = (t) => { statusEl.textContent = t || ''; };
 document.querySelectorAll('.lang button').forEach((b) => b.onclick = () => {
   lang = b.dataset.l;
   ${demo ? 'if (operator) operator.state.lang = lang;' : ''}
+  if(cut)document.getElementById('talkOnly').textContent=lang==='hi'?'बस बात करें':'Just talk';
   if(cut)document.getElementById('listenOnly').textContent=lang==='hi'?'बस कहानी सुनाओ':'Just a story';
   document.querySelectorAll('.lang button').forEach((x) => x.classList.toggle('on', x === b));
 });
@@ -300,7 +301,10 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   } catch (e) { window.studio?.clear(); status('Could not reach the line (' + e.message + '). The server may be waking up, try again in a minute.'); busy = false; return; }
   window.studio?.clear(); status('');
   window.studio?.journey(data.stage,data.actions);
-  if(cut)document.getElementById('listenOnly').hidden=data.stage!=='listening';
+  if(cut){
+    document.getElementById('listenOnly').hidden=!['listening','talking'].includes(data.stage);
+    document.getElementById('talkOnly').hidden=!['listening','after_story'].includes(data.stage);
+  }
   const canPlay = data.stage === 'after_story';
   if(!canPlay) lastStory=null;
   // Keep terminal and safety messages out of the replay queue.
@@ -365,10 +369,15 @@ document.getElementById('send').onclick = () => {
 };
 document.getElementById('keys').onclick = (e) => { const d = e.target.dataset?.d; if (d) { if(!takeTurn())return; stopListening(); send({ digit: d }); } };
 if(cut){
+  document.getElementById('talkOnly').onclick=()=>{
+    if(!takeTurn())return;
+    stopListening();
+    send({text:(operator?.state.lang || lang)==='hi'?'बस बात करनी है':'Just talk'});
+  };
   document.getElementById('listenOnly').onclick=()=>{
     if(!takeTurn())return;
     stopListening();
-    send({text:lang==='hi'?'बस कहानी सुनाओ':'Just listen'});
+    send({text:(operator?.state.lang || lang)==='hi'?'बस कहानी सुनाओ':'Just a story'});
   };
   cut.onclick=()=>{ if(takeTurn()) status('Stopped. Speak, type or choose a chapter.'); };
   repeat.onclick=async()=>{
