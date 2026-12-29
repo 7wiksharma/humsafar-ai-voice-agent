@@ -1,5 +1,67 @@
+import { practiceVoice } from './practice.js';
+import { eveningVoice } from './companion.js';
 import { pickStory, scoreStory } from './matcher.js';
 // ---------- Lines the mock brain uses ----------
+export const speech = {
+  "interview1Hi": "जिस सवाल पर अटके थे, उसका जवाब एक मिनट में बोलकर रिकॉर्ड करिए। कहाँ रुक रहे हैं, वहाँ से शुरू करें?",
+  "interview2Hi": "किसी दोस्त से वही सवाल दोबारा पूछने को कह सकते हैं। इस बार अपने किसी प्रोजेक्ट का उदाहरण देकर देखिए।",
+  "interview1En": "Try recording a one-minute answer to the question that tripped you up. Where do you lose your train of thought?",
+  "interview2En": "Ask a friend to try that question with you again. This time, use one example from your own work.",
+  "job1Hi": "जिस तरह की नौकरी आप चाहते हैं, उसकी एक पोस्टिंग खोलिए। उसमें माँगी गई किसी एक स्किल का उदाहरण अपने रिज़्यूमे में जोड़कर देखिए।",
+  "job2Hi": "जिस दोस्त की अभी नौकरी लगी है, उससे पूछ सकते हैं, “इंटरव्यू की तैयारी में तुम्हारे सबसे ज़्यादा काम क्या आया?”",
+  "job1En": "Pick one job you actually want. Could you add a project to your résumé that shows one skill from that posting?",
+  "job2En": "Try asking a friend who just got hired, “What helped you most when you prepared for the interview?”",
+  "lonely1Hi": "किसी भरोसेमंद दोस्त को छोटा सा मैसेज भेज सकते हैं, “आज थोड़ा अकेला लग रहा है। दस मिनट बात करोगे?”",
+  "lonely2Hi": "अगर कॉल करना मुश्किल लग रहा है, तो एक छोटा सा वॉइस नोट भेजना कैसा रहेगा?",
+  "lonely1En": "You could text someone you trust, “I could use some company today. Have you got ten minutes?”",
+  "lonely2En": "If a call feels like too much, would a short voice note feel easier?",
+  "exampleHi": "अभी किस बात में मदद चाहिए? एक छोटा सा उदाहरण बता देंगे?",
+  "exampleEn": "Which part would you like help with? Could you give me one example?",
+  "encInterviewHi": "एक इंटरव्यू में अटकने से आपकी सारी मेहनत गायब नहीं हो जाती। आज बस उस एक सवाल का जवाब अपने शब्दों में आज़माकर देखिए।",
+  "encInterviewEn": "One rough interview can’t erase what you’ve learned. Try one answer again, in your own words, without the clock running.",
+  "encJobHi": "दोस्तों की तारीख़ अलग है, आपकी अलग। एक काम याद कीजिए जो आज आप कर लेते हैं और छह महीने पहले मुश्किल लगता था।",
+  "encJobEn": "Your friends’ timelines don’t measure your progress. Try naming one thing you can do now that felt out of reach six months ago.",
+  "injuryHi": "चोट के बाद किसी का एक बार हाल पूछना भी मायने रखता है। उस वक़्त आपको किसकी याद आई?",
+  "injuryEn": "Even a quick “How are you?” would have mattered. Was there someone you especially hoped to hear from?",
+  "reciprocityHi": "आप अक्सर दूसरों का हाल पूछते हैं। इस बार आप चाहते थे कि कोई ख़ुद आपका हाल पूछे।",
+  "reciprocityEn": "You’re usually the one who checks in. This time you wanted someone to think of you first.",
+  "encCareHi": "दूसरों की परवाह करने वाले को भी सहारे की ज़रूरत होती है। आप कह सकते हैं, “आज मुझे थोड़ी देर तुम्हारा साथ चाहिए।”",
+  "encCareEn": "You deserve the same care you give others. It’s okay to say, “I could use some company today.”",
+  "encHomeHi": "आपने अभी अपने अकेलेपन को शब्द दिए। यही बात किसी अपने को एक छोटे से मैसेज में भी कह सकते हैं।",
+  "encHomeEn": "You just put loneliness into words. That same sentence could be the start of a message to someone you trust.",
+  "encGeneralHi": "आपने बात शुरू की, ये भी एक कदम है। अभी सबसे मुश्किल हिस्सा कौन सा है?",
+  "encGeneralEn": "You found the words to ask for support. Which part feels hardest to face right now?",
+  "listenHi": "हाँ, मैं सुन रहा हूँ।",
+  "listenEn": "Of course. I’m listening.",
+  "moodHi": "आज कुछ हुआ या सुबह से ही मन नहीं लग रहा?",
+  "moodEn": "Did something happen today, or has it been one of those days?",
+  "comparisonHi": "आपको ज़्यादा फ़िक्र नौकरी मिलने की है या दोस्तों से पीछे रह जाने की?",
+  "comparisonEn": "Is it the job search itself or feeling behind your friends that’s bothering you more?",
+  "startHi": "हाँ, मैं सुन रहा हूँ। जहाँ से मन करे, शुरू कीजिए।",
+  "startEn": "Of course. I’m listening. Start wherever you like.",
+  "doubtHi": "अपने ऊपर ये शक कब से होने लगा?",
+  "doubtEn": "When did you start doubting yourself?",
+  "mixedHi": "दोस्तों के लिए खुश होना और अपने लिए परेशान होना, दोनों साथ हो सकते हैं। चाहें तो हम नौकरी की तलाश का एक छोटा कदम सोचें?",
+  "mixedEn": "You can be happy for them and worried about yourself at the same time. Would it help to think through one next step?",
+  "behindHi": "जब लगता है कि सब आगे निकल गए हैं, तो अपने बारे में सोचना भी मुश्किल हो सकता है।",
+  "behindEn": "It can be hard to see your own progress when everyone else seems ahead.",
+  "careHi": "आप चाह रहे थे कि कोई एक बार पूछ ले कि आप कैसे हैं।",
+  "careEn": "It sounds like even one person checking in would have mattered.",
+  "hereHi": "मैं यहीं हूँ।",
+  "nextHi": "फिर क्या हुआ?",
+  "timeHi": "हम्म। आराम से बताइए।",
+  "hearingHi": "मैं सुन रहा हूँ।",
+  "hereEn": "I’m here.",
+  "nextEn": "What happened next?",
+  "timeEn": "Take your time.",
+  "hearingEn": "I’m listening.",
+  "introHi": "ज़रूर। हमसफ़र की लाइब्रेरी से एक कहानी सुनिए।",
+  "introEn": "Of course. Here’s a story from the Humsafar library.",
+  "inviteHi": "इसी बात से जुड़ी एक छोटी सी कहानी है। सुनाऊँ?",
+  "inviteEn": "I have a short story about that. Want to hear it?",
+  "greetingHi": "नमस्ते, मैं राही, हमसफ़र का ए आई ऑपरेटर। मैं डॉक्टर या थेरेपिस्ट नहीं हूँ। आज की कौन सी बात मन में रह गई?",
+  "greetingEn": "Humsafar, night shift. I’m Raahi, your AI operator, not a doctor or therapist. What stayed with you today?"
+};
 const LINES = {
   en: {
     ask: 'Take your time. Which part of the day keeps coming back to you?',
@@ -18,6 +80,9 @@ const LINES = {
     stay: 'मैं यहीं हूँ। आप एक और कहानी सुन सकते हैं, अगले कॉलर के लिए अपनी कहानी छोड़ सकते हैं, या हम अलविदा कह सकते हैं। क्या करना चाहेंगे?',
   },
 };
+
+export const scriptedVoice = {...practiceVoice,...eveningVoice,...speech,...Object.fromEntries(Object.entries(LINES).flatMap(
+  ([lang,lines])=>Object.entries(lines).map(([key,value])=>[lang+'_'+key,value])))};
 
 export function line(lang, key) {
   return (LINES[lang] || LINES.en)[key];
@@ -40,7 +105,7 @@ export function detectIntent(text) {
 // Advice is opt-in for the current turn. A refusal takes priority even if
 // speech recognition drops punctuation or spells Hindi in Latin letters.
 export function supportIntent(text) {
-  const s = text.toLowerCase().replace(/[’']/g,'').replace(/\s+/g,' ');
+  const s = text.toLowerCase().replace(/[’']/g,'').replace(/\s+/g,' ').replace(/\bcha+hi+y?e\b/g,'chahiye');
   if (/\b(?:just listen|only listen|hear me out|bas suno|sirf suno|meri baat suno)\b|(?:बस|सिर्फ़?|मेरी बात) सुन|\b(?:no|without|dont|do not|not looking for)\b.{0,22}\b(?:advice|suggestions?|solutions?|tips?)\b|(?:advice|salah|सलाह|सुझाव).{0,12}(?:nahi|nhi|mat\b|नहीं|मत)/u.test(s)) return 'listen';
   if (/\b(?:dont|do not|no)\b.{0,12}\bmotivat|(?:motivation|himmat|हिम्मत|मोटिवेशन).{0,12}(?:nahi|nhi|नहीं|मत)/u.test(s)) return 'listen';
   if (/\b(?:motivate me|motivate (?:kar|karo|kr|kro)|need (?:some )?(?:motivation|encouragement)|encourage me|himmat (?:do|chahiye|badhao)|hausla do|motivation (?:do|chahiye))\b|हिम्मत (?:दो|बढ़ाओ|चाहिए)|हौसला (?:दो|बढ़ाओ)|मोटिवेट करो/u.test(s)) return 'encourage';
@@ -48,23 +113,26 @@ export function supportIntent(text) {
   return null;
 }
 
+const overlooked = /nobody (?:even )?(?:bothered to )?(?:ask|check|show)|no one (?:asked|checked|showed)|ignored me|kisi ne nahi|किसी ने नहीं पूछा/i;
+const giving = /show(?:s|ed)? up for (?:everyone|everybody|others)|always there for|सबका साथ|sabke liye/i;
 function practicalReply(lang, history, text) {
   const hi = lang === 'hi';
   const last = history.findLast(h=>h.role==='operator' && !h.invitation)?.text;
   const choose = (first,second) => first === last ? second : first;
   // Look for the latest recognizable topic, never infer it from our own words.
   for (const detail of [text,...history.filter(h=>h.role==='caller').slice(-5).reverse().map(h=>h.text)]) {
+    if (overlooked.test(detail) || giving.test(detail)) return hi ? speech.lonely1Hi : speech.lonely1En;
     if (/interview|इंटरव्यू/i.test(detail)) return hi
-      ? choose('जिस सवाल पर अटके थे, उसका जवाब एक मिनट में बोलकर रिकॉर्ड करिए। कहाँ रुक रहे हैं, वहाँ से शुरू करें?', 'किसी दोस्त से वही सवाल दोबारा पूछने को कह सकते हैं। इस बार अपने किसी प्रोजेक्ट का उदाहरण देकर देखिए।')
-      : choose('Try recording a one-minute answer to the question that tripped you up. Where do you lose your train of thought?', 'Ask a friend to try that question with you again. This time, use one example from your own work.');
+      ? choose(speech.interview1Hi, speech.interview2Hi)
+      : choose(speech.interview1En, speech.interview2En);
     if (/\b(?:jobs?|placements?|resume|career|naukri|linkedin)\b|नौकरी|प्लेसमेंट|जॉब/i.test(detail)) return hi
-      ? choose('जिस तरह की नौकरी आप चाहते हैं, उसकी एक पोस्टिंग खोलिए। उसमें माँगी गई किसी एक स्किल का उदाहरण अपने रिज़्यूमे में जोड़कर देखिए।', 'जिस दोस्त की अभी नौकरी लगी है, उससे पूछ सकते हैं, “इंटरव्यू की तैयारी में तुम्हारे सबसे ज़्यादा काम क्या आया?”')
-      : choose('Pick one job you actually want. Could you add a project to your résumé that shows one skill from that posting?', 'Try asking a friend who just got hired, “What helped you most when you prepared for the interview?”');
+      ? choose(speech.job1Hi, speech.job2Hi)
+      : choose(speech.job1En, speech.job2En);
     if (/lonely|alone|homesick|akela|akeli|अकेल|घर की याद|nobody asked|किसी ने नहीं पूछा/i.test(detail)) return hi
-      ? choose('किसी भरोसेमंद दोस्त को छोटा सा मैसेज भेज सकते हैं, “आज थोड़ा अकेला लग रहा है। दस मिनट बात करोगे?”', 'अगर कॉल करना मुश्किल लग रहा है, तो एक छोटा सा वॉइस नोट भेजना कैसा रहेगा?')
-      : choose('You could text someone you trust, “I could use some company today. Have you got ten minutes?”', 'If a call feels like too much, would a short voice note feel easier?');
+      ? choose(speech.lonely1Hi, speech.lonely2Hi)
+      : choose(speech.lonely1En, speech.lonely2En);
   }
-  return hi ? 'अभी किस बात में मदद चाहिए? एक छोटा सा उदाहरण बता देंगे?' : 'Which part would you like help with? Could you give me one example?';
+  return hi ? speech.exampleHi : speech.exampleEn;
 }
 
 // Interpret spoken preferences before the model, including after playback.
@@ -108,35 +176,41 @@ export function listeningReply(lang, text, turn, history = []) {
   const last = history.findLast(h=>h.role==='operator')?.text || '';
   const accepted = /छोटा कदम सोचें|think through one next step/i.test(last) && /^(?:yes|sure|okay|haan|ha|हाँ|हां|बताओ|batao)(?: please)?[.!।]*$/i.test(text);
   if (intent === 'encourage') {
-    const recent = history.filter(h=>h.role==='caller').slice(-4).map(h=>h.text).join(' ') + ' ' + text;
+    const recent = history.filter(h=>h.role==='caller').slice(-8).map(h=>h.text).join(' ') + ' ' + text;
     const hindi = lang === 'hi';
+    if (overlooked.test(recent) || giving.test(recent)) return hindi ? speech.encCareHi : speech.encCareEn;
     if (/interview|इंटरव्यू/i.test(recent)) return hindi
-      ? 'एक इंटरव्यू में अटकने से आपकी सारी मेहनत गायब नहीं हो जाती। आज बस उस एक सवाल का जवाब अपने शब्दों में आज़माकर देखिए।'
-      : 'One rough interview can’t erase what you’ve learned. Try one answer again, in your own words, without the clock running.';
+      ? speech.encInterviewHi
+      : speech.encInterviewEn;
     if (/job|placement|behind|peeche|pichhe|नौकरी|पीछे|जॉब/i.test(recent)) return hindi
-      ? 'दोस्तों की तारीख़ अलग है, आपकी अलग। एक काम याद कीजिए जो आज आप कर लेते हैं और छह महीने पहले मुश्किल लगता था।'
-      : 'Your friends’ timelines don’t measure your progress. Try naming one thing you can do now that felt out of reach six months ago.';
+      ? speech.encJobHi
+      : speech.encJobEn;
     if (/alone|lonely|akela|akeli|अकेल|homesick/i.test(recent)) return hindi
-      ? 'आपने अभी अपने अकेलेपन को शब्द दिए। यही बात किसी अपने को एक छोटे से मैसेज में भी कह सकते हैं।'
-      : 'You just put loneliness into words. That same sentence could be the start of a message to someone you trust.';
-    return hindi ? 'आपने बात शुरू की, ये भी एक कदम है। अभी सबसे मुश्किल हिस्सा कौन सा है?' : 'You found the words to ask for support. Which part feels hardest to face right now?';
+      ? speech.encHomeHi
+      : speech.encHomeEn;
+    return hindi ? speech.encGeneralHi : speech.encGeneralEn;
   }
   if (intent === 'advice' || accepted) return practicalReply(lang,history,text);
-  if (intent === 'listen') return lang === 'hi' ? 'हाँ, मैं सुन रहा हूँ।' : 'Of course. I’m listening.';
+  if (intent === 'listen') return lang === 'hi' ? speech.listenHi : speech.listenEn;
   const hi = lang === 'hi';
-  if (/friends|dost|दोस्त/i.test(text) && /job|placement|नौकरी|जॉब/i.test(text))
-    return hi ? 'आपको ज़्यादा फ़िक्र नौकरी मिलने की है या दोस्तों से पीछे रह जाने की?' : 'Is it the job search itself or feeling behind your friends that’s bothering you more?';
-  if (!turn && text.split(/\s+/).length < 9) return hi ? 'हाँ, मैं सुन रहा हूँ। जहाँ से मन करे, शुरू कीजिए।' : 'Of course. I’m listening. Start wherever you like.';
+  if (giving.test(text)) return hi ? speech.reciprocityHi : speech.reciprocityEn;
+  if (overlooked.test(text) && /injur|hurt|चोट|chot/i.test(text))
+    return last === (hi?speech.injuryHi:speech.injuryEn) ? (hi?speech.careHi:speech.careEn) : hi?speech.injuryHi:speech.injuryEn;
+  if (/(?:man+|mood) (?:khara+b|udaas)|मन खराब/i.test(text))
+    return hi ? speech.moodHi : speech.moodEn;
+  if (/friends?|dost|दोस्त/i.test(text) && /job|placement|नौकरी|जॉब/i.test(text))
+    return hi ? speech.comparisonHi : speech.comparisonEn;
+  if (!turn && text.split(/\s+/).length < 9) return hi ? speech.startHi : speech.startEn;
   if (/\b(?:not (?:good|capable) enough|not capable|capable nahi|capable nhi)\b|काबिल नहीं/i.test(text))
-    return hi ? 'अपने ऊपर ये शक कब से होने लगा?' : 'When did you start doubting yourself?';
-  if (/khush|खुश|happy for/i.test(text) && /behind|pichhe|peeche|पीछे/i.test(text))
-    return hi ? 'दोस्तों के लिए खुश होना और अपने लिए परेशान होना, दोनों साथ हो सकते हैं। चाहें तो हम नौकरी की तलाश का एक छोटा कदम सोचें?' : 'You can be happy for them and worried about yourself at the same time. Would it help to think through one next step?';
+    return hi ? speech.doubtHi : speech.doubtEn;
+  if (/khush|खुश|happy for/i.test(text) && /behind|pichhe|peeche|पीछे|bura|बुरा/i.test(text))
+    return hi ? speech.mixedHi : speech.mixedEn;
   if (turn <= 1 && /behind|pichhe|peeche|पीछे|aage nikal|आगे निकल/i.test(text))
-    return hi ? 'जब लगता है कि सब आगे निकल गए हैं, तो अपने बारे में सोचना भी मुश्किल हो सकता है।' : 'It can be hard to see your own progress when everyone else seems ahead.';
+    return hi ? speech.behindHi : speech.behindEn;
   if (turn <= 1 && /nobody asked|no one asked|kisi ne nahi|किसी ने नहीं/i.test(text))
-    return hi ? 'आप चाह रहे थे कि कोई एक बार पूछ ले कि आप कैसे हैं।' : 'It sounds like even one person checking in would have mattered.';
-  const replies = hi ? ['मैं यहीं हूँ।', 'फिर क्या हुआ?', 'हम्म। आराम से बताइए।', 'मैं सुन रहा हूँ।']
-    : ['I’m here.', 'What happened next?', 'Take your time.', 'I’m listening.'];
+    return hi ? speech.careHi : speech.careEn;
+  const replies = hi ? [speech.hereHi, speech.nextHi, speech.timeHi, speech.hearingHi]
+    : [speech.hereEn, speech.nextEn, speech.timeEn, speech.hearingEn];
   return replies[turn % replies.length];
 }
 

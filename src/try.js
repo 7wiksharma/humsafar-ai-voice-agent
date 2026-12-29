@@ -1,3 +1,4 @@
+import { scriptedVoice } from './rules.js';
 // /try: talk to the Humsafar operator from a phone browser, no Twilio needed.
 // Uses the browser's own speech recognition and voices (works best in Chrome on Android).
 // The real phone line uses Twilio's voices; this page is for testing the conversation.
@@ -82,6 +83,7 @@ ${demo ? `<div class="note" id="cloudChoice" hidden>
   <div id="status"></div>
 </footer>
 <script>
+const fixed = ${JSON.stringify(scriptedVoice)};
 ${demo ? `let operator, stories;
 const cloud = document.getElementById('cloud');
 const mode = document.getElementById('mode');
@@ -100,10 +102,11 @@ async function requestAI(route,body) {
       body:JSON.stringify(body),signal:AbortSignal.timeout(16500)});
     if (result.ok) return await result.json();
   } catch {}
-  return {};
+  return {reason:"network or request limit"};
 }
 async function localTurn(body) {
   pendingVoice = null;
+  if(typeof mode!=='undefined')mode.textContent='Local matching';
   cloud.disabled = true;
   if (!operator) {
     const [{createOperator}, {mockDecide}, library] = await Promise.all([
@@ -111,12 +114,13 @@ async function localTurn(body) {
       fetch('/demo-library.json').then(r => r.json())
     ]);
     stories = library;
-    operator = createOperator({stories,brain:{async decide(ctx) {
+    operator = createOperator({stories,allowRecording:false,brain:{async decide(ctx) {
       const local = mockDecide(ctx);
-      if (!['listening','talking'].includes(ctx.stage) || !cloud.checked) return local;
+      if (!['listening','talking'].includes(ctx.stage) || !cloud.checked || !available.gemini) return local;
       const messages = ctx.history.filter(h=>h.role==='caller').slice(-2).map(h=>h.text);
       const talking = ctx.stage==='talking';
-      const previousReply = talking && ctx.turn > 0 ? ctx.history.at(-2)?.text : undefined;
+      const prior=ctx.history.slice(0,-1).findLast(h=>h.role==='operator' && !h.invitation);
+      const previousReply = talking && ctx.turn > 0 && messages.length===2 && prior?.text?.length<=300 ? prior.text : undefined;
       pendingVoice = await requestAI('reply',{messages,lang:ctx.lang,talking,previousReply,hinglish:operator.state.language==='mix',read:!muted,consent:true});
       mode.textContent = pendingVoice.decision ? 'Gemini' : 'Local matching';
       return pendingVoice.decision || local;
@@ -125,7 +129,11 @@ async function localTurn(body) {
   }
   const actions = body.digit ? operator.handleDtmf(body.digit) : await operator.handleUtterance(body.text,lang);
   for (const a of actions) if (a.storyId) a.title = stories.find(s => s.id === a.storyId)?.title;
-  if (pendingVoice?.audio && pendingVoice.reply === actions[0]?.text) actions[0].audio = pendingVoice.audio;
+  if (pendingVoice?.decision && pendingVoice.reply !== actions[0]?.text) mode.textContent='Local matching';
+  if (pendingVoice?.reply && pendingVoice.reply === actions[0]?.text) {
+    actions[0].audio = pendingVoice.audio;
+    actions[0].reason = pendingVoice.reason;
+  }
   return { actions, stage:operator.state.stage, lang:operator.state.lang,
     locked:operator.state.language, mood:operator.state.mood, ghost:operator.state.ghost,slow:operator.state.slow };
 }` : 'const KEY = ' + k + ';'}
@@ -147,20 +155,54 @@ function takeTurn(){
   status('');
   return true;
 }
+// Fetch short prompts before the exercise so network delays never extend a hold.
+async function prepareBreath(actions,token){
+  if(muted || privateSession || typeof cloud==='undefined' || !cloud.checked || !available.voice)return;
+  status('Preparing voice…');
+  for(const a of actions){
+    if(!a.webCue || token!==generation || muted)return;
+    const key=Object.keys(fixed).find(k=>fixed[k]===a.webCue);
+    const result=key ? await requestAI('fixed',{key,consent:true}) : {};
+    if(!result.audio){
+      for(const cue of actions)cue.reason=result.reason || 'local line';
+      break;
+    }
+    a.audio=result.audio;
+  }
+  if(token===generation)status('');
+}
+function quiet(ms,token){
+  return new Promise(resolve=>{
+    if(muted || token!==generation || ms<=0)return resolve();
+    const timer=setTimeout(done,ms);
+    function done(){
+      clearTimeout(timer);
+      if(finishVoice===done)finishVoice=null;
+      resolve();
+    }
+    finishVoice=done;
+  });
+}
 async function narrate(a,l,token=generation) {
   if (muted) return;
-  let audio = a.audio;
-  if (!privateSession && !audio && a.storyId && typeof cloud !== 'undefined' && cloud.checked && available.voice) {
-    status('Preparing narration…');
-    audio = (await requestAI('story',{id:a.storyId,scene:a.scene})).audio;
+  let audio = a.audio, reason=a.reason;
+  const enabled = !privateSession && typeof cloud !== 'undefined' && cloud.checked && available.voice;
+  const key = Object.keys(fixed).find(k=>fixed[k]===a.text);
+  if (enabled && !audio && !reason && (a.storyId || key || a.reflectionId)) {
+    status('Preparing voice…');
+    const result = a.storyId
+      ? await requestAI('story',{id:a.storyId,scene:a.scene})
+      : await requestAI('fixed',{key,reflection:a.reflectionId,consent:true});
     if(token!==generation)return;
+    audio=result.audio;reason=result.reason;
     if(audio) a.audio=audio;
     status('');
   }
-  if (muted) return;
-  if (typeof mode !== 'undefined' && (a.storyId || audio || !mode.textContent.includes(' · '))) {
-    mode.textContent = mode.textContent.split(' · ')[0] + (audio ? ' · ElevenLabs' : ' · Browser voice');
-  }
+  if (muted || token!==generation) return;
+  const label = source=>{
+    if(typeof mode !== 'undefined') mode.textContent=mode.textContent.split(' · ')[0]+' · '+source;
+  };
+  if(!audio)label('Browser voice'+(enabled?' ('+(reason || 'local line')+')':''));
   if (audio) {
     const played = await new Promise(resolve=>{
       const player = new Audio('data:audio/mpeg;base64,'+audio);
@@ -178,14 +220,18 @@ async function narrate(a,l,token=generation) {
         resolve(ok);
       }
       finishVoice=stop;
+      if(a.slow || slowMode)player.playbackRate=0.92;
+      player.onplaying=()=>{ if(token===generation)label('ElevenLabs'); };
       player.onended=stop;
       player.onerror=()=>done(false);
       player.play().catch(()=>done(false));
     });
     if (played || muted || token!==generation) return;
-    mode.textContent = mode.textContent.split(' · ')[0]+' · Browser voice';
+    label('Browser voice (playback blocked)');
   }
-  await speak(a.text,l,!!a.storyId,a.slow || slowMode);
+  try { await speak(a.text,l,!!a.storyId,a.slow || slowMode); }
+  catch { label('Text only (voice unavailable)'); }
+  finally { if(token===generation)window.studio?.clear(); }
 }
 function interrupt() {
   window.speechSynthesis?.cancel();
@@ -195,7 +241,7 @@ document.getElementById('mute').onclick = e => {
   muted = !muted;
   window.studio?.mute(muted);
   e.target.textContent = muted ? 'Unmute' : 'Mute';
-  if (muted) interrupt();
+  if (muted) { interrupt(); if(typeof mode!=='undefined')mode.textContent=mode.textContent.split(' · ')[0]+' · Muted'; }
   if(!busy) controls(false);
 };
 window.addEventListener('pagehide', () => { muted=true; interrupt(); rec?.abort(); });
@@ -251,7 +297,8 @@ function speak(text, l, story=false,slow=false) {
     function done() { clearTimeout(timer); if (finishVoice === done) finishVoice=null; resolve(); }
     finishVoice = done;
     u.onend = u.onerror = done;
-    speechSynthesis.speak(u);
+    try { speechSynthesis.speak(u); }
+    catch (err) { clearTimeout(timer); finishVoice=null; throw err; }
   });
 }
 function playAudio(url) {
@@ -305,11 +352,15 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   } catch (e) { window.studio?.clear(); status('Could not reach the line (' + e.message + '). The server may be waking up, try again in a minute.'); busy = false; return; }
   window.studio?.clear(); status('');
   if(data.actions.some(a=>a.clear)){
-    feed.replaceChildren();lastStory=null;input.value='';
+    feed.replaceChildren();lastStory=null;document.getElementById('text').value='';
   }
   if(data.locked){
     lang=data.lang;
     document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
+    if(cut){
+      document.getElementById('talkOnly').textContent=lang==='hi'?'बस बात करें':'Just talk';
+      document.getElementById('listenOnly').textContent=lang==='hi'?'बस कहानी सुनाओ':'Just a story';
+    }
   }
   privateSession=!!data.ghost;
   slowMode=!!data.slow;
@@ -317,27 +368,36 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
     cloud.checked=false;
     mode.textContent='Ghost · Browser voice';
   }
+  if(cut && muted)mode.textContent=mode.textContent.split(' · ')[0]+' · Muted';
   if(cut)document.getElementById('extras').hidden=['ended','practice'].includes(data.stage);
-  if(data.mood?.length && !privateSession && /^(?:[1-5]|one|two|three|four|five|एक|दो|तीन|चार|पाँच)[.!।]?$/i.test(body.text||'')){
+  const rating=data.actions.some(a=>a.moodPrompt);
+  if(data.mood?.length && !privateSession && data.actions.some(a=>a.moodScore)){
     const scores=data.mood;
     const points=scores.map((v,i)=>[12+i*236/Math.max(1,scores.length-1),94-v*16]);
     add('<figure style="margin:12px 0;padding:12px;background:#17223e;border-radius:16px"><figcaption>My mood · self-rated 1–5 · '+scores.join(' → ')+'</figcaption><svg aria-label="Self-rated mood timeline" role="img" viewBox="0 0 260 94" style="width:100%;max-width:340px"><polyline fill="none" stroke="#f7c985" stroke-width="2" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#f7c985"/>').join('')+'</svg></figure>');
   }
   window.studio?.journey(data.stage,data.actions);
   if(cut){
-    document.getElementById('listenOnly').hidden=!['listening','talking'].includes(data.stage);
+    document.getElementById('listenOnly').hidden=rating || !['listening','talking'].includes(data.stage);
     document.getElementById('talkOnly').hidden=!['listening','after_story'].includes(data.stage);
   }
   const practicing = data.stage === 'practice';
-  const canPlay = data.stage === 'after_story';
+  const canPlay = data.stage === 'after_story' && !data.actions.some(a=>a.exhausted);
   const keys = document.getElementById('keys');
   for (const button of document.querySelectorAll('#keys button')) {
     const d = button.dataset.d;
-    button.hidden = practicing ? !['0','9'].includes(d) : d==='9' || (privateSession && d==='2');
+    if(rating){
+      button.hidden=!['1','2','3','4','5','9'].includes(d);
+      button.textContent=d==='9'?(data.lang==='hi'?'वापस':'Cancel'):d;
+      continue;
+    }
+    button.hidden = practicing ? !['0','9'].includes(d) : d==='9' || ((privateSession || cut) && d==='2');
+    const defaults={'0':'goodbye','1':'another story','2':'my story','3':'other side','4':'later'};
+    if(defaults[d])button.textContent=d+' · '+defaults[d];
     const labels = data.lang==='hi' ? {'5':'पहली लाइन','6':'आख़िरी बात','9':'वापस'} : {'5':'Practice','6':'Last thought','9':'Back'};
     if(labels[d]) button.textContent=d+' · '+labels[d];
   }
-  keys.style.display = canPlay || practicing ? 'flex' : 'none';
+  keys.style.display = canPlay || practicing || rating ? 'flex' : 'none';
   if(!canPlay && !practicing) lastStory=null;
   // Keep terminal and safety messages out of the replay queue.
   if(canPlay){
@@ -345,7 +405,10 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
     if(scene)lastStory=null;
     document.getElementById('keys').style.display='flex';
   }
-  controls((canPlay || data.actions.some(a=>a.slow)) && !muted);
+  // Permit interruption even on ordinary spoken answers. An interrupted
+  // goodbye must still end the session, so it isn't a new-turn window.
+  controls(!ended && data.stage!=='ended' && !muted);
+  if(data.actions[0]?.webCue)await prepareBreath(data.actions,token);
   for (const a of data.actions) {
     if(token!==generation)return;
     if (a.type === 'say' && a.storyId) {
@@ -354,9 +417,23 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
       await narrate(a, a.lang);
     } else if (a.type === 'say') {
       // Browser controls are already visible. Let Raahi's closing thought land.
-      const spoken = a.reflection && cut ? {...a,text:a.reflection} : a;
+      const spoken = a.webCue ? {...a,text:a.webCue} : a.reflection && cut ? {...a,text:a.reflection} : a;
       add('<div class="msg operator"><div class="who">Raahi</div>' + esc(spoken.text) + '</div>');
-      await narrate(spoken, isHindiText(spoken.text) ? 'hi' : (a.lang || data.lang));
+      const until=Date.now()+(a.phaseMs || 0);
+      const showTime=()=>status(spoken.text+' · '+Math.ceil(Math.max(0,until-Date.now())/1000));
+      let ticker;
+      if(a.phaseMs && !muted){
+        showTime();
+        ticker=setInterval(()=>{if(token===generation && !muted)showTime();},250);
+      }
+      try{
+        await narrate(spoken, isHindiText(spoken.text) ? 'hi' : (a.lang || data.lang),token);
+        if(a.phaseMs)await quiet(until-Date.now(),token);
+        if(a.pauseMs)await quiet(a.pauseMs,token);
+      }finally{
+        if(ticker)clearInterval(ticker);
+        if(a.phaseMs && token===generation)status('');
+      }
     } else if (a.type === 'play') {
       add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">recording</div></div>');
       await playAudio(a.url);
@@ -368,7 +445,7 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   if(token!==generation)return;
   controls(false);
   if (data.stage === 'safety') add('<div class="safety">Safety mode: stories paused, helpline given.</div>');
-  keys.style.display = (canPlay || practicing) && !ended ? 'flex' : 'none';
+  keys.style.display = (canPlay || practicing || rating) && !ended ? 'flex' : 'none';
   const current=feed.querySelector('.story');
   if(current && data.stage==='after_story' && !data.actions.some(a=>a.reflection) && data.actions.some(a=>a.storyId)) {
     const storiesShown=feed.querySelectorAll('.story');
@@ -376,18 +453,24 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   } else feed.scrollTop = feed.scrollHeight;
   busy = false;
   if (ended) { document.getElementById('talk').style.display = 'none'; document.getElementById('call').style.display = ''; document.getElementById('start').textContent = 'Start again'; }
+  else if(rating) status(data.lang==='hi'?'एक से पाँच चुनें या बोलें।':'Choose or say a number from 1 to 5.');
   else if(practicing) status(data.lang==='hi'?'अपनी पहली लाइन बोलें या लिखें।':'Say or type your opening line.');
   else status('Type a reply or tap the mic.');
 }
 
 document.getElementById('start').onclick = async () => {
   if (ended) return location.reload();
+  if (muted && typeof mode!=='undefined') mode.textContent='Local matching · Muted';
   if (typeof cloud !== 'undefined') cloud.disabled=true;
   document.getElementById('call').style.display = 'none';
   document.getElementById('talk').style.display = '';
-  const hello = lang === 'hi' ? 'नमस्ते, मैं राही, हमसफ़र का ए आई ऑपरेटर। मैं डॉक्टर या थेरेपिस्ट नहीं हूँ। आज की कौन सी बात मन में रह गई?' : 'Humsafar, night shift. I’m Raahi, your AI operator, not a doctor or therapist. What stayed with you today?';
+  const hello = lang === 'hi' ? fixed.greetingHi : fixed.greetingEn;
   add('<div class="msg operator"><div class="who">Raahi</div>' + esc(hello) + '</div>');
-  await speak(hello, lang);
+  const token=++generation;
+  busy=true;
+  controls(true);
+  try { await narrate({text:hello},lang,token); }
+  finally { if(token===generation){busy=false;controls(false);} }
 };
 document.getElementById('mic').onclick = () => {
   if (!takeTurn()) { status('Waiting for the operator…'); return; }

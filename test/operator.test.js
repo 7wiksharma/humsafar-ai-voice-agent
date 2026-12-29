@@ -501,7 +501,7 @@ test('each scripted story supports a practice line and closing replay without a 
     assert.ok(!op.handleDtmf('2').some(a=>a.type==='end'));
     const line=story.lang==='hi'?'क्या दस मिनट हैं?':'Could we talk for ten minutes?';
     const answer=await op.handleUtterance(line);
-    assert.match(answer[0].text,/question|जवाब/);
+    assert.match(answer[0].text,/Ten minutes|दस मिनट/);
     assert.equal(op.state.stage,'after_story');
     assert.equal(op.state.history.length,history);
     assert.ok(!events.some(e=>e.text===line));
@@ -527,4 +527,53 @@ test('spoken practice works after playback, back exits and safety always wins',a
   assert.equal(op.state.stage,'safety');
   for(const key of ['5','6','9']) assert.deepEqual(op.handleDtmf(key),[]);
   assert.equal(op.handleDtmf('0').at(-1).handoff.action,'goodbye');
+});
+
+test('Hinglish career context survives several follow-ups before a story request',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just talk','en');
+  const opener=await op.handleUtterance('Aaj thoda man kharaab hai','en');
+  assert.equal(opener[0].lang,'hi');
+  await op.handleUtterance('Meri friend ki job lag gayi aur main abhi struggle kar raha hoon','en');
+  await op.handleUtterance('Unke liye khush hun lekin khud ke liye bura lagta hai','en');
+  await op.handleUtterance('Shayad main capable nahi hun','en');
+  const help=await op.handleUtterance('Bhaai ab mujhe kya karna chaahiye','en');
+  assert.match(help[0].text,/रिज़्यूमे/);
+  await op.handleUtterance('Thodi himmat do','en');
+  const story=await op.handleUtterance('Achchha aap kahani sunao','en');
+  assert.equal(story[1].storyId,'hi-13');
+  assert.equal(story[2].reflectionId,'hi-13');
+});
+
+test('practice changes language and retry prompts, waits on fragments, and stays out of history',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just a story');
+  const history=op.state.history.length;
+  const first=op.handleDtmf('5')[0].text;
+  const career=await op.handleUtterance('Paapa, main career ko lekar confused hoon','en-IN');
+  assert.equal(career[0].lang,'hi');
+  assert.match(career[0].text,/करियर/);
+  const next=op.handleDtmf('5')[0];
+  assert.equal(next.lang,'hi');
+  assert.notEqual(next.text,first);
+  await op.handleUtterance("I don't.",'en-IN');
+  assert.equal(op.state.stage,'practice');
+  const listen=await op.handleUtterance("Honestly, I just need someone to listen.",'en-IN');
+  assert.equal(listen[0].lang,'en');
+  assert.match(listen[0].text,/named what you need/);
+  assert.equal(op.state.history.length,history);
+  assert.equal(op.state.stage,'after_story');
+});
+
+test('local injury support acknowledges the specific social context through advice and encouragement',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just talk');
+  await op.handleUtterance('Can I wait a minute?');
+  const hurt=await op.handleUtterance('I got injured and nobody even bothered to ask how I felt');
+  assert.match(hurt[0].text,/How are you/);
+  const effort=await op.handleUtterance('I show up for everyone, but nobody shows up for me');
+  assert.match(effort[0].text,/checks in/);
+  assert.match((await op.handleUtterance('What should I do?'))[0].text,/text someone/);
+  assert.match((await op.handleUtterance('Can you motivate me?'))[0].text,/same care/);
+  assert.equal((await op.handleUtterance('Tell me a story'))[1].storyId,'en-12');
 });

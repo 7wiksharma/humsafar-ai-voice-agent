@@ -14,14 +14,14 @@ Press 8 for more, then choose a digit. The website has a More selector.
 | --- | --- |
 | 1 | Aaj ki Shayari, one of three original verses selected from recent topics |
 | 2 | Teen Shukriya, three prompts. Say stop to skip |
-| 3 | Raat Ki Lori, spoken counts and a short bedtime story |
+| 3 | Raat Ki Lori, a short bedtime story without the breathing exercise |
 | 4 / 5 | Exam or placement conversation starter |
 | 6 | Senior mode. Say “normal speed” to leave slow speech |
 | 7 | Mood. Self-report 1–5, repeat later for a browser graph. No mood inference or diagnosis |
 | 8 | Promise. Say a short non-sensitive goal, then request SMS or check in if enabled |
 | 9 | Ghost mode. Also available by voice |
 
-Browser speech slows locally. Gather adds pauses. Relay uses a slow voice cue only for an explicitly configured ElevenLabs v3/v4 operator voice. The reminder is a one-off demo in 24 hours, unsuitable for time-critical or medical use.
+On the public demo, breathing has timed visual cues. Stop speaking cancels the rest of the exercise. The demo omits the recording key. Cloud narration is opt-in and uses cached fixed lines when available. Browser speech slows locally. Gather adds pauses. Relay uses a slow voice cue only for an explicitly configured ElevenLabs v3/v4 operator voice. The reminder is a one-off demo in 24 hours, unsuitable for time-critical or medical use.
 
 ## Privacy and support
 

@@ -34,8 +34,14 @@ export function practiceCommand(text) {
   if (/^(?:6|six|repeat (?:that|the last line|the message|the ending)|last line|last line repeat karo|फिर से वो बात|आखिरी लाइन|आख़िरी लाइन|दोबारा सुनाओ)$/.test(s)) return '6';
 }
 
-export function opening(story) {
+export function opening(story,attempt=0,lang=story?.lang) {
   if (!story?.demo || !lines[story.id]) return null;
+  if (attempt || lang!==story.lang) {
+    const prompts = lang==='hi'
+      ? ['इस बार अपने शब्दों में शुरू कीजिए। मैं सुन रहा हूँ।','जिससे बात करनी है, उसे सामने सोचिए। क्या कहेंगे?','बस एक लाइन में बताइए कि आपको उनसे क्या चाहिए।']
+      : ['This time, try it in your own words. I’m listening.', 'Picture the person you have in mind. How would you start?', 'Try one sentence about what you need from them.'];
+    return prompts[Math.max(0,attempt-(lang===story.lang?1:0))%prompts.length];
+  }
   return story.lang === 'hi'
     ? 'पहली लाइन की प्रैक्टिस करें। जैसे, “' + lines[story.id] + '” अब अपने शब्दों में बोलिए। किसी को भेजा नहीं जाएगा। वापस जाने के लिए नौ।'
     : 'Try a first line, like “' + lines[story.id] + '” Now say it your way. Nothing gets sent to them. Nine goes back.';
@@ -47,9 +53,23 @@ export function practiceFeedback(text,lang) {
     return hi ? 'ठीक है, इसे यहीं छोड़ते हैं।' : 'Of course. We can leave it there.';
   if (/^(?:i don.?t know|not sure|pata nahi|पता नहीं|क्या बोलूँ)[.!?।]*$/i.test(text))
     return hi ? 'बस इतना भी कह सकते हैं, “समझ नहीं आ रहा कहाँ से शुरू करूँ।”' : 'Even “I’m not sure how to start” can be your first line.';
-  if (/just listen|hear me out|no advice|bas suno|बस सुन|बात सुन/i.test(text))
+  if (/just listen|someone to listen|need you to listen|hear me out|no advice|bas suno|बस सुन|बात सुन/i.test(text))
     return hi ? 'आपने साफ़ कहा कि अभी बस कोई सुन ले। शुरुआत के लिए इतना काफ़ी है।' : 'You named what you need from them. It’s okay to leave a pause there.';
+  if (/\b(?:pa+pa+|dad|mum|mom|maa)\b|पापा|मम्मी/i.test(text) && /career|job|करियर|कैरियर|नौकरी/i.test(text))
+    return hi ? 'आपने करियर की उलझन साफ़ कही। अब चाहें तो जोड़ें, “पहले मेरी पूरी बात सुनेंगे?”' : 'You named the career worry. You could add, “Could you hear me out first?”';
+  if (/not spoken|haven.t (?:talked|spoken)|been a while|बहुत दिन/i.test(text))
+    return hi ? 'आपने बीच की दूरी मान ली। उन्हें अपनी सुविधा से जवाब देने का वक़्त दीजिए।' : 'You acknowledged the gap without blaming them. You could add, “Whenever works for you.”';
+  if (/(?:ten|dus|das|10|दस) (?:min|मिनट)/i.test(text))
+    return hi ? 'दस मिनट कहना अच्छा है। सामने वाले को पता है कि आप कितना वक़्त माँग रहे हैं।' : 'Ten minutes is a clear request. They know how much time you’re asking for.';
   if (/[?]|\b(?:can (?:we|you)|could (?:we|you)|would you|kya|chaloge|karoge|kar sakte)\b|क्या|करोगे|चलें|कर सकते/i.test(text))
     return hi ? 'आपने सामने वाले को जवाब देने की जगह दी। अब एक पल रुककर उन्हें बोलने दीजिए।' : 'You gave them a question they can answer. Try pausing there and letting them speak.';
   return hi ? 'पहली बात कह दी। चाहें तो अब एक छोटी सी बात जोड़िए, “दो मिनट हैं?”' : 'You got the first words out. If you want an opening question, try “Have you got two minutes?”';
+}
+
+// A public demo may request only the pre-written example or retry cue by ID.
+export const practiceVoice=Object.fromEntries(Object.keys(lines).map(id=>[
+  'opening_'+id,opening({demo:true,id,lang:id.split('-')[0]})
+]));
+for (const lang of ['hi','en']) {
+  for(let i=1;i<=3;i++) practiceVoice['retry_'+lang+i]=opening({demo:true,id:lang+'-01',lang},i);
 }

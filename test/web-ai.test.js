@@ -102,3 +102,36 @@ test('generic sympathy is rejected before speech on an advice request',async t=>
   assert.equal(answer.audio,null);
   assert.equal(urls.length,1);
 });
+
+test('approved greeting and local replies use operator voice and cache without accepting user scripts',async t=>{
+  const {post,payloads,urls}=await fixture(t,{tier:'free',character_limit:10000,character_count:1});
+  for(const key of ['unknown','__proto__','constructor']){
+    assert.equal((await post('fixed',{key,consent:true,text:'custom'})).status,404);
+  }
+  assert.equal((await post('fixed',{key:'greetingEn'})).status,400);
+  assert.equal(urls.length,0);
+  for(const key of ['greetingEn','greetingEn','job1Hi']){
+    const result=await (await post('fixed',{key,consent:true,text:'custom'})).json();
+    assert.ok(result.audio);
+  }
+  assert.equal(payloads.length,2);
+  assert.match(payloads[0].text,/Raahi/);
+  assert.match(payloads[1].text,/रिज़्यूमे/);
+  assert.ok(urls.filter(s=>s.includes('text-to-speech')).every(s=>s.endsWith(loadConfig(settings).webOperator)));
+});
+
+test('guard reports a reason without spending credits',async t=>{
+  const {post,urls}=await fixture(t,{tier:'free',character_limit:10000,character_count:9900});
+  const r=await (await post('fixed',{key:'introHi',consent:true})).json();
+  assert.equal(r.audio,null);
+  assert.equal(r.reason,'free quota guard');
+  assert.equal(urls.length,1);
+});
+
+test('listening fallback spends no voice credits on an unused generic bridge',async t=>{
+  const {urls,post}=await fixture(t,{tier:'free',character_limit:10000,character_count:0},{...settings,WEB_GEMINI_UNBILLED:'false'});
+  const answer=await (await post('reply',body)).json();
+  assert.equal(answer.decision,null);
+  assert.equal(answer.audio,null);
+  assert.deepEqual(urls,[]);
+});
