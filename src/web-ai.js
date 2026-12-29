@@ -3,7 +3,7 @@
 import express from 'express';
 import { createBrain } from './brain.js';
 import { isCrisis } from './safety.js';
-import { scriptedVoice } from './rules.js';
+import { scriptedVoice, sceneIntro } from './rules.js';
 
 export function webAI(config, library, limit) {
   const router = express.Router();
@@ -75,9 +75,10 @@ export function webAI(config, library, limit) {
   });
   // Look up only reviewed strings on the server. No caller text accepted here.
   router.post('/fixed', async (req,res)=>{
-    const {key,reflection,consent}=req.body||{};
+    const {key,reflection,consent,intro,scene}=req.body||{};
     if(consent!==true)return res.sendStatus(400);
-    const script=typeof key==='string' && Object.hasOwn(scriptedVoice,key)
+    const chapter=stories.find(s=>s.id===intro && ['otherSide','later'].includes(scene) && s[scene]);
+    const script=chapter ? sceneIntro(chapter,scene) : typeof key==='string' && Object.hasOwn(scriptedVoice,key)
       ? scriptedVoice[key] : stories.find(s=>s.id===reflection)?.reflection;
     if(!script)return res.sendStatus(404);
     res.json(await voice(script,false,true));

@@ -69,6 +69,7 @@ ${demo ? '<link rel="stylesheet" href="/studio.css"><script type="module" src="/
 <div id="feed"><p class="note">${demo ? 'Try Humsafar without a phone call. Type or tap the mic. Local mode matches stories in this tab. Your browser may use online speech services. No story recording here.' : 'Private browser test. Your messages are visible to the Humsafar team. The browser uses its own voice for scripted stories.'}</p>
 ${demo ? `<div class="note" id="cloudChoice" hidden>
 <label><input id="cloud" type="checkbox"> Enable <strong id="providers"></strong> for this demo</label>
+<label><input type="checkbox" id="voiceOnly"> ElevenLabs only (text fallback, except safety and private mode)</label>
 <p>18+ only, outside the EEA, UK and Switzerland. Use fictional examples only. Gemini may use messages to improve Google products. ElevenLabs receives narration and operator replies. Free quota only, with browser fallback.</p>
 <a style="color:inherit" href="https://elevenlabs.io" target="_blank" rel="noreferrer">Voice by ElevenLabs</a></div>
 <div id="mode" class="note" role="status">Local matching · Browser voice</div>` : ''}
@@ -134,7 +135,7 @@ async function localTurn(body) {
     actions[0].audio = pendingVoice.audio;
     actions[0].reason = pendingVoice.reason;
   }
-  return { actions, stage:operator.state.stage, lang:operator.state.lang,
+  return { actions:actions.filter(a=>!a.phoneMenu), stage:operator.state.stage, lang:operator.state.lang,
     locked:operator.state.language, mood:operator.state.mood, ghost:operator.state.ghost,slow:operator.state.slow };
 }` : 'const KEY = ' + k + ';'}
 let muted = false, finishVoice;
@@ -188,11 +189,11 @@ async function narrate(a,l,token=generation) {
   let audio = a.audio, reason=a.reason;
   const enabled = !privateSession && typeof cloud !== 'undefined' && cloud.checked && available.voice;
   const key = Object.keys(fixed).find(k=>fixed[k]===a.text);
-  if (enabled && !audio && !reason && (a.storyId || key || a.reflectionId)) {
+  if (enabled && !audio && !reason && (a.storyId || key || a.reflectionId || a.sceneIntroId)) {
     status('Preparing voice…');
     const result = a.storyId
       ? await requestAI('story',{id:a.storyId,scene:a.scene})
-      : await requestAI('fixed',{key,reflection:a.reflectionId,consent:true});
+      : await requestAI('fixed',{key,reflection:a.reflectionId,intro:a.sceneIntroId,scene:a.sceneName,consent:true});
     if(token!==generation)return;
     audio=result.audio;reason=result.reason;
     if(audio) a.audio=audio;
@@ -202,9 +203,12 @@ async function narrate(a,l,token=generation) {
   const label = source=>{
     if(typeof mode !== 'undefined') mode.textContent=mode.textContent.split(' · ')[0]+' · '+source;
   };
+  const strict=typeof cloud!=='undefined' && cloud.checked && !privateSession &&
+    document.getElementById('voiceOnly')?.checked && operator?.state.stage!=='safety';
   if(!audio){
     const why=privateSession?'private mode':typeof cloud==='undefined'?'':!cloud.checked?'cloud off':
       !available.voice?'ElevenLabs unavailable':reason || 'local line';
+    if(strict){label('Text only ('+why+')');return;}
     label('Browser voice'+(why?' ('+why+')':''));
   }
   if (audio) {
@@ -231,6 +235,7 @@ async function narrate(a,l,token=generation) {
       player.play().catch(()=>done(false));
     });
     if (played || muted || token!==generation) return;
+    if(strict){label('Text only · playback blocked');return;}
     label('Browser voice (playback blocked)');
   }
   try { await speak(a.text,l,!!a.storyId,a.slow || slowMode); }
@@ -259,6 +264,7 @@ const add = (html) => { feed.insertAdjacentHTML('beforeend', html); feed.scrollT
 const status = (t) => { statusEl.textContent = t || ''; };
 
 document.querySelectorAll('.lang button').forEach((b) => b.onclick = () => {
+  if(rec) stopListening();
   lang = b.dataset.l;
   ${demo ? 'if (operator) {operator.state.lang = lang;operator.state.language="";}' : ''}
   if(cut)document.getElementById('talkOnly').textContent=lang==='hi'?'बस बात करें':'Just talk';
@@ -314,27 +320,56 @@ function listen() {
   if (!SR || ended) { status(SR ? '' : 'Voice input is not supported in this browser. Type instead, or use Chrome.'); return; }
   const active = rec = new SR();
   rec.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
-  rec.interimResults = false; rec.maxAlternatives = 1;
-  const mic = document.getElementById('mic');
-  mic.classList.add('listening'); status('Listening… speak now');
-  let got = false;
-  rec.onresult = (e) => { if(rec!==active)return; got = true; window.studio?.clear(); send({ text: e.results[0][0].transcript }); };
-  rec.onerror = () => { if(rec!==active)return; window.studio?.clear();got=true; status('Mic unavailable. Type your message instead.'); };
-  rec.onend = () => {
+  active.continuous = true;
+  active.interimResults = true;
+  active.maxAlternatives = 1;
+  const mic = document.getElementById('mic'), input=document.getElementById('text');
+  const prefix=(input.value || '').trim();
+  mic.classList.add('listening');
+  mic.textContent='■';
+  mic.setAttribute('aria-label','Stop listening');
+  status('Starting microphone…');
+  active.onstart=()=>{
     if(rec!==active)return;
-    rec=null;mic.classList.remove('listening');
-    if(!busy) window.studio?.clear();
-    if(!got) status('Tap the mic to speak.');
+    status('Listening… Pause anytime. Tap ■ to edit or Send to reply.');
+    window.studio?.mic();
   };
-  try { rec.start(); window.studio?.mic(); } catch { stopListening(); }
+  active.onresult = e => {
+    if(rec!==active)return;
+    // The browser replaces interim hypotheses in this cumulative list.
+    const words=Array.from(e.results,r=>r[0]?.transcript?.trim()).filter(Boolean);
+    const draft=[prefix,...words].filter(Boolean).join(' ');
+    input.value=draft.slice(0,1000);
+    input.scrollLeft=input.scrollWidth;
+    if(draft.length>=1000){stopListening();status('Message limit reached. Review before sending.');}
+  };
+  active.onerror=e=>{
+    if(rec!==active)return;
+    stopListening();
+    status(e.error==='not-allowed'?'Allow microphone access or type instead.':
+      e.error==='no-speech'?'No speech detected. Tap the mic to retry.':'Microphone stopped. Check your text or try again.');
+  };
+  active.onend=()=>{
+    if(rec!==active)return;
+    stopListening(false);
+    status(input.value?.trim()?'Check your words, then tap Send.':'No speech detected. Tap the mic to retry.');
+  };
+  try { active.start(); } catch { stopListening();status('Mic could not start. Try again or type.'); }
 }
-function stopListening(){
+function stopListening(abort=true){
   const active=rec;
   rec=null;
-  active?.abort();
-  document.getElementById('mic').classList.remove('listening');
+  if(abort)active?.abort();
+  const mic=document.getElementById('mic');
+  mic.classList.remove('listening');
+  mic.textContent='🎙';
+  mic.setAttribute('aria-label','Speak');
   window.studio?.clear();
 }
+document.getElementById('text').oninput=()=>{
+  if(rec){stopListening();status('Mic off. Review and tap Send.');}
+};
+window.addEventListener('pagehide',()=>{if(rec)stopListening();});
 
 // ---- talking to the operator ----
 async function send(body) {
@@ -484,12 +519,13 @@ document.getElementById('start').onclick = async () => {
 };
 document.getElementById('mic').onclick = () => {
   if (!takeTurn()) { status('Waiting for the operator…'); return; }
-  if (rec) {stopListening();status('Mic off');return;}
+  if (rec) {stopListening();status('Mic off. Review and tap Send.');return;}
   listen();
 };
 document.getElementById('send').onclick = () => {
   const input = document.getElementById('text');
-  if (!input.value.trim() || !takeTurn()) return;
+  if (!input.value.trim()){if(rec)status('Waiting for speech…');return;}
+  if (!takeTurn()) return;
   stopListening();
   window.studio?.unlock();
   send({text:input.value.trim()});

@@ -6,7 +6,7 @@ import { webAI } from '../src/web-ai.js';
 import { loadConfig } from '../src/config.js';
 import { tryPage } from '../src/try.js';
 
-const scripted = {id:'en-01',tags:['work'],title:'A desk',lang:'en',text:'A small office.',demo:true};
+const scripted = {id:'en-01',tags:['work'],title:'A desk',perspective:'his sister',otherSide:'Another day',lang:'en',text:'A small office.',demo:true};
 const settings = {ELEVENLABS_API_KEY:'fake', WEB_GEMINI_KEY:'test',WEB_GEMINI_UNBILLED:'true',LLM_MODEL:'gemini-flash'};
 const body = {messages:['A fictional day at work'],lang:'en',consent:true,read:true};
 async function fixture(t, plan, env=settings, response={action:'connect',reply:'Here is a story.',storyId:'en-01'}) {
@@ -160,4 +160,15 @@ test('a stock response in talk mode leaves the contextual reply to the local ope
   const answer=await (await post('reply',{...body,talking:true})).json();
   assert.equal(answer.decision,null);
   assert.equal(urls.length,1);
+});
+
+test('chapter introductions use a trusted operator script and cache',async t=>{
+  const {post,payloads}=await fixture(t,{tier:'free',character_limit:10000,character_count:100});
+  for(let i=0;i<2;i++){
+    const response=await post('fixed',{intro:'en-01',scene:'otherSide',consent:true,text:'not a script'});
+    assert.ok((await response.json()).audio);
+  }
+  assert.equal(payloads.length,1);
+  assert.equal(payloads[0].text,"Here's his sister.");
+  assert.equal((await post('fixed',{intro:'private',scene:'otherSide',consent:true})).status,404);
 });
