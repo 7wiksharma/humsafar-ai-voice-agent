@@ -24,7 +24,7 @@ export function webAI(config, library, limit) {
     if (!key || !text || text.length > 1800 || isCrisis(text)) return {audio:null,reason:'unavailable'};
     const id = narrator ? config.webNarrator : config.webOperator;
     if (!/^[a-zA-Z0-9]{20}$/.test(id)) return {audio:null,reason:'voice configuration'};
-    const ref = id + text;
+    const ref = (narrator?'story:':'operator:') + id + text;
     if ((narrator || fixed) && cache.has(ref)) return {audio:cache.get(ref)};
     if (generating || Date.now() < pausedUntil) return {audio:null,reason:generating?'busy':'cooldown'};
     let reason='plan check failed';
@@ -37,12 +37,13 @@ export function webAI(config, library, limit) {
       reason='free quota guard';
       if (s.tier !== 'free' || s.can_extend_character_limit === true ||
           !Number.isSafeInteger(s.character_count) || !Number.isSafeInteger(s.character_limit) ||
-          s.character_count < 0 || s.character_limit - s.character_count < text.length + 500) throw Error();
+          s.character_count < 0 || Math.min(s.character_limit,10000) - s.character_count < text.length + 500) throw Error();
       reason='voice request failed';
       const response = await fetch(api+'/text-to-speech/'+id, {
         method:'POST', redirect:'error', signal:AbortSignal.timeout(9000),
         headers:{...headers,'Content-Type':'application/json',Accept:'audio/mpeg'},
-        body:JSON.stringify({model_id:'eleven_flash_v2_5',text}),
+        body:JSON.stringify({model_id:'eleven_flash_v2_5',text,
+          voice_settings:{stability:narrator?0.52:0.44,similarity_boost:0.75,speed:narrator?0.94:0.97}}),
       });
       if (response.status===429) reason='rate limited';
       if (response.status===401 || response.status===403) reason='voice access denied';
@@ -52,7 +53,7 @@ export function webAI(config, library, limit) {
       const audio = bytes.toString('base64');
       // Only cache fixed library scripts, never a Gemini response.
       if (narrator || fixed) {
-        if (cache.size >= 12) cache.delete(cache.keys().next().value);
+        if (cache.size >= 32) cache.delete(cache.keys().next().value);
         cache.set(ref,audio);
       }
       return {audio};

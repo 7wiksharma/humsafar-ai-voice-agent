@@ -18,6 +18,25 @@ const evening={
 };
 export const eveningVoice=Object.fromEntries(Object.entries(evening).flatMap(([lang,v])=>
   [...v.breath,...v.lori].map((text,i)=>['evening_'+lang+i,text])));
+const prompts={
+  thanks:['आज की एक छोटी सी अच्छी बात बताइए। चाहें तो कभी भी रुक सकते हैं।','Name one small good thing from today. You can stop at any time.'],
+  exam:['बोर्ड या जेईई की तैयारी में कौन सा हिस्सा अटक रहा है, समय, कोई विषय या घबराहट?','For boards or JEE, what’s getting in the way, time, a topic or nerves?'],
+  placement:['प्लेसमेंट में कहाँ अटक रहे हैं, रिज़्यूमे या इंटरव्यू?','Where are you getting stuck, the résumé or interviews?'],
+  senior:['नमस्ते। आज दिन कैसा रहा? दवा की याद के लिए कहिए, रिमाइंडर।','Hello. How was your day? Say reminder for a medicine reminder.'],
+  mood:['अभी कैसा लग रहा है? एक बहुत उदास, पाँच बहुत अच्छा। एक से पाँच दबाएँ।','How do you feel right now? Press one for very low through five for very good.'],
+  promise:['कल के लिए एक छोटा वादा बोलिए। नाम या निजी जानकारी छोड़ दें।','Say one small promise for tomorrow. Leave out names and private details.'],
+  thirdJoy:['तीन छोटी बातें। इनमें से कौन सी बात कल फिर चाहेंगे?','Three small things. Which would you like to make room for tomorrow?'],
+  secondJoy:['दूसरी कोई छोटी खुशी?','What’s a second small joy?'],
+  lastJoy:['और तीसरी?','And a third?'],
+  time:['बस दस मिनट के लिए एक पुराना सवाल चुनें। फिर देखें कहाँ समय गया।','Try one past question for ten minutes. Notice where the time went.'],
+  topic:['एक मुश्किल सवाल चुनिए। पहली लाइन जहाँ अटके, वहीं से शिक्षक को दिखाइए।','Mark the first line where a practice problem stops making sense. You can start there with a teacher.'],
+  resume:['एक प्रोजेक्ट में आपने क्या बदला, उसे एक लाइन में लिखिए।','Try one line on what you changed in a project and what happened.'],
+  interview:['एक जवाब मेरे साथ बोलकर देखिए। किसी प्रोजेक्ट में आपने क्या मुश्किल हल की?','Try one answer aloud. What problem did you solve in a project?'],
+};
+
+// Voice requests use IDs for these reviewed scripts, never a mood score or a promise.
+export const activityVoice=Object.fromEntries(Object.entries({...prompts,...poems}).flatMap(
+  ([key,[hi,en]])=>[['activity_'+key+'_hi',hi],['activity_'+key+'_en',en]]));
 export function companion(state, deliver) {
   let activity='', count=0, promise='', request='';
   const hi=()=>state.lang==='hi';
@@ -47,13 +66,13 @@ export function companion(state, deliver) {
         return cues.map((text,i)=>line(text,{slow:true,webCue:evening[state.lang].breath[i],phaseMs:[0,4000,7000,8000][i]}));
       }
       case 'poem':return [line(poems[topic()][hi()?0:1],{slow:true})];
-      case 'thanks':activity=name;count=0;return say('आज की एक छोटी सी अच्छी बात बताइए। चाहें तो कभी भी रुक सकते हैं।','Name one small good thing from today. You can stop at any time.');
+      case 'thanks':activity=name;count=0;return say(...prompts.thanks);
       case 'exam':case 'placement':activity=name;return name==='exam'
-        ?say('बोर्ड या जेईई की तैयारी में कौन सा हिस्सा अटक रहा है, समय, कोई विषय या घबराहट?','For boards or JEE, what’s getting in the way, time, a topic or nerves?')
-        :say('प्लेसमेंट में कहाँ अटक रहे हैं, रिज़्यूमे या इंटरव्यू?','Where are you getting stuck, the résumé or interviews?');
-      case 'senior':state.slow=true;return say('नमस्ते। आज दिन कैसा रहा? दवा की याद के लिए कहिए, रिमाइंडर।','Hello. How was your day? Say reminder for a medicine reminder.',{slow:true});
-      case 'mood':activity=name;return [line(pick('अभी कैसा लग रहा है? एक बहुत उदास, पाँच बहुत अच्छा। एक से पाँच दबाएँ।','How do you feel right now? Press one for very low through five for very good.'),{moodPrompt:true})];
-      case 'promise': activity=name;return say('कल के लिए एक छोटा वादा बोलिए। नाम या निजी जानकारी छोड़ दें।','Say one small promise for tomorrow. Leave out names and private details.');
+        ?say(...prompts.exam)
+        :say(...prompts.placement);
+      case 'senior':state.slow=true;return say(...prompts.senior,{slow:true});
+      case 'mood':activity=name;return [line(pick(...prompts.mood),{moodPrompt:true})];
+      case 'promise': activity=name;return say(...prompts.promise);
       case 'sms':case 'check':case 'medicine':
         if(state.ghost || !deliver) return say('इस सत्र में फ़ोन या मैसेज सेवा बंद है।','Phone follow-ups are off in this session.');
         if(name!=='medicine' && !promise)return start('promise');
@@ -125,13 +144,13 @@ export function companion(state, deliver) {
       return say('वादा इस सत्र के लिए रखा है।'+(deliver&&!state.ghost?' एसएमएस या कल की कॉल के लिए कहिए, एसएमएस या चेक इन।':''),'I’ll keep that for this session.'+(deliver&&!state.ghost?' Say SMS or check in to request a follow-up.':''));
     }
     if(activity==='thanks' && !digit){
-      if(++count===3){activity='';return say('तीन छोटी बातें। इनमें से कौन सी बात कल फिर चाहेंगे?','Three small things. Which would you like to make room for tomorrow?');}
-      return count===1?say('दूसरी कोई छोटी खुशी?','What’s a second small joy?'):say('और तीसरी?','And a third?');
+      if(++count===3){activity='';return say(...prompts.thirdJoy);}
+      return count===1?say(...prompts.secondJoy):say(...prompts.lastJoy);
     }
     if(activity==='exam'||activity==='placement'){
       const exam=activity==='exam';activity='';
-      if(exam)return /time|समय|waqt/.test(s)?say('बस दस मिनट के लिए एक पुराना सवाल चुनें। फिर देखें कहाँ समय गया।','Try one past question for ten minutes. Notice where the time went.'):say('एक मुश्किल सवाल चुनिए। पहली लाइन जहाँ अटके, वहीं से शिक्षक को दिखाइए।','Mark the first line where a practice problem stops making sense. You can start there with a teacher.');
-      return /resume|cv|रिज़्यूमे/.test(s)?say('एक प्रोजेक्ट में आपने क्या बदला, उसे एक लाइन में लिखिए।','Try one line on what you changed in a project and what happened.'):say('एक जवाब मेरे साथ बोलकर देखिए। किसी प्रोजेक्ट में आपने क्या मुश्किल हल की?','Try one answer aloud. What problem did you solve in a project?');
+      if(exam)return /time|समय|waqt/.test(s)?say(...prompts.time):say(...prompts.topic);
+      return /resume|cv|रिज़्यूमे/.test(s)?say(...prompts.resume):say(...prompts.interview);
     }
     if(digit && !activity && s==='8')return start('menu');
     if(digit && !activity && ['listening','talking'].includes(state.stage)){

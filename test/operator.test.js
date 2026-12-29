@@ -577,3 +577,26 @@ test('local injury support acknowledges the specific social context through advi
   assert.match((await op.handleUtterance('Can you motivate me?'))[0].text,/same care/);
   assert.equal((await op.handleUtterance('Tell me a story'))[1].storyId,'en-12');
 });
+
+test('career self-doubt gets perspective before a practical next step',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just talk');
+  await op.handleUtterance('Mere dost ki job lag gayi hai');
+  const doubt=await op.handleUtterance('Shayad main capable nahi hoon');
+  assert.match(doubt[0].text,/काबिलियत/);
+  assert.doesNotMatch(doubt[0].text,/\?/);
+  const follow=await op.handleUtterance('Main capable nahi hoon');
+  assert.match(follow[0].text,/इंटरव्यू/);
+  assert.equal(op.state.played.length,0);
+});
+
+test('a second request for help uses different wording, then respects listening',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just talk');
+  await op.handleUtterance('I got hurt but nobody asked how I was');
+  const first=await op.handleUtterance('What should I do?');
+  const next=await op.handleUtterance('What should I say?');
+  assert.notEqual(first[0].text,next[0].text);
+  assert.match(next[0].text,/Got a minute/);
+  assert.equal((await op.handleUtterance('No advice, just listen'))[0].text,'Of course. I’m listening.');
+});
