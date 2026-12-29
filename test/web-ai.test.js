@@ -135,3 +135,29 @@ test('listening fallback spends no voice credits on an unused generic bridge',as
   assert.equal(answer.audio,null);
   assert.deepEqual(urls,[]);
 });
+
+test('operator and narrator have separate pacing, and only fixed activity scripts reach speech',async t=>{
+  const {post,payloads}=await fixture(t,{tier:'free',character_limit:10000,character_count:400});
+  for(const key of ['activity_exam_hi','activity_exam_hi','activity_thanks_en']){
+    assert.ok((await (await post('fixed',{key,consent:true,text:'private answer'})).json()).audio);
+  }
+  await post('story',{id:'en-01'});
+  assert.equal(payloads.length,3);
+  assert.match(payloads[0].text,/जेईई/);
+  assert.doesNotMatch(JSON.stringify(payloads),/private answer/);
+  assert.ok(payloads[0].voice_settings.speed>payloads[2].voice_settings.speed);
+});
+
+test('larger reported limits cannot bypass the demo ceiling',async t=>{
+  const {post,urls}=await fixture(t,{tier:'free',character_limit:30000,character_count:9500});
+  const answer=await (await post('fixed',{key:'greetingHi',consent:true})).json();
+  assert.equal(answer.reason,'free quota guard');
+  assert.equal(urls.length,1);
+});
+
+test('a stock response in talk mode leaves the contextual reply to the local operator',async t=>{
+  const {post,urls}=await fixture(t,{},settings,{reply:'Take your time.'});
+  const answer=await (await post('reply',{...body,talking:true})).json();
+  assert.equal(answer.decision,null);
+  assert.equal(urls.length,1);
+});

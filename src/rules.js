@@ -1,8 +1,29 @@
 import { practiceVoice } from './practice.js';
-import { eveningVoice } from './companion.js';
+import { activityVoice, eveningVoice } from './companion.js';
 import { pickStory, scoreStory } from './matcher.js';
 // ---------- Lines the mock brain uses ----------
 export const speech = {
+  unsureEn:"Would you like to talk for a bit, or hear a story?",
+  unsureHi:"अभी बस बात करें, या कोई कहानी सुनना चाहेंगे?",
+  pauseEn:"Of course. Take a minute. I’m listening.",
+  pauseHi:"हाँ, आराम से। कोई जल्दी नहीं है।",
+  missedEn:"You wanted one small sign that someone had noticed. Even a message would’ve meant something.",
+  missedHi:"मन था कि कोई ख़ुद से पूछ ले, है ना? बस एक छोटा सा मैसेज भी काफ़ी होता।",
+  quietEn:"You’ve been the one reaching out. It makes sense to want someone else to make the first move this time.",
+  quietHi:"हर बार ख़ुद ही बात शुरू करनी पड़े, तो थकान होती है। इस बार आपका भी मन था कि कोई आगे आए।",
+  retryEn:"If you’d rather keep it short, try this. “Got a minute? I could use a friend.”",
+  retryHi:"लंबी बात लिखना मुश्किल हो तो इतना ही कह सकते हैं, “यार, थोड़ी देर बात करोगे?”",
+  stuckEn:"Freezing in an interview and knowing the answer later is frustrating. Which question stayed with you?",
+  stuckHi:"कभी जवाब बाहर आते ही याद आ जाता है। इंटरव्यू में किस सवाल पर अटक गए थे?",
+  doubtJobEn:"I get why you’re doubting yourself. Your friends getting offers says nothing about the limits of what you can do.",
+  doubtJobHi:"दोस्तों को ऑफ़र मिलते देख अपने ऊपर शक होने लगा है। पर आपकी बारी कब आती है, उससे आपकी काबिलियत तय नहीं होती।",
+  nextJobEn:"Where does it usually stall for you, getting a call back or getting through the interview?",
+  nextJobHi:"एक बात बताइए, कॉल ही कम आ रहे हैं या इंटरव्यू तक पहुँचकर बात अटकती है?",
+  sleepEn:"It’s quiet now, and home is on your mind. What do you miss most tonight?",
+  sleepHi:"रात को घर की याद कुछ ज़्यादा ही आती है। आज घर की कौन सी बात याद आ रही है?",
+  roomEn:"Coming back to a quiet room after work can be the loneliest part of the day. Who would you usually tell about your day?",
+  roomHi:"ऑफ़िस से लौटकर कभी बस कोई इतना पूछ ले कि दिन कैसा था। आज आपका दिन कैसा गया?",
+
   "interview1Hi": "जिस सवाल पर अटके थे, उसका जवाब एक मिनट में बोलकर रिकॉर्ड करिए। कहाँ रुक रहे हैं, वहाँ से शुरू करें?",
   "interview2Hi": "किसी दोस्त से वही सवाल दोबारा पूछने को कह सकते हैं। इस बार अपने किसी प्रोजेक्ट का उदाहरण देकर देखिए।",
   "interview1En": "Try recording a one-minute answer to the question that tripped you up. Where do you lose your train of thought?",
@@ -29,8 +50,8 @@ export const speech = {
   "encCareEn": "You deserve the same care you give others. It’s okay to say, “I could use some company today.”",
   "encHomeHi": "आपने अभी अपने अकेलेपन को शब्द दिए। यही बात किसी अपने को एक छोटे से मैसेज में भी कह सकते हैं।",
   "encHomeEn": "You just put loneliness into words. That same sentence could be the start of a message to someone you trust.",
-  "encGeneralHi": "आपने बात शुरू की, ये भी एक कदम है। अभी सबसे मुश्किल हिस्सा कौन सा है?",
-  "encGeneralEn": "You found the words to ask for support. Which part feels hardest to face right now?",
+  "encGeneralHi": "आज पूरा रास्ता दिखना ज़रूरी नहीं है। जितना सँभल रहा है, उतना भी काफ़ी है।",
+  "encGeneralEn": "You were honest about needing a little encouragement. Give yourself some credit for that, especially on a day like this.",
   "listenHi": "हाँ, मैं सुन रहा हूँ।",
   "listenEn": "Of course. I’m listening.",
   "moodHi": "आज कुछ हुआ या सुबह से ही मन नहीं लग रहा?",
@@ -81,7 +102,7 @@ const LINES = {
   },
 };
 
-export const scriptedVoice = {...practiceVoice,...eveningVoice,...speech,...Object.fromEntries(Object.entries(LINES).flatMap(
+export const scriptedVoice = {...activityVoice,...practiceVoice,...eveningVoice,...speech,...Object.fromEntries(Object.entries(LINES).flatMap(
   ([lang,lines])=>Object.entries(lines).map(([key,value])=>[lang+'_'+key,value])))};
 
 export function line(lang, key) {
@@ -121,7 +142,7 @@ function practicalReply(lang, history, text) {
   const choose = (first,second) => first === last ? second : first;
   // Look for the latest recognizable topic, never infer it from our own words.
   for (const detail of [text,...history.filter(h=>h.role==='caller').slice(-5).reverse().map(h=>h.text)]) {
-    if (overlooked.test(detail) || giving.test(detail)) return hi ? speech.lonely1Hi : speech.lonely1En;
+    if (overlooked.test(detail) || giving.test(detail)) return hi ? choose(speech.lonely1Hi,speech.retryHi) : choose(speech.lonely1En,speech.retryEn);
     if (/interview|इंटरव्यू/i.test(detail)) return hi
       ? choose(speech.interview1Hi, speech.interview2Hi)
       : choose(speech.interview1En, speech.interview2En);
@@ -193,14 +214,25 @@ export function listeningReply(lang, text, turn, history = []) {
   if (intent === 'advice' || accepted) return practicalReply(lang,history,text);
   if (intent === 'listen') return lang === 'hi' ? speech.listenHi : speech.listenEn;
   const hi = lang === 'hi';
+  const pair = key=>speech[key+(hi?'Hi':'En')];
+  const recent=history.filter(h=>h.role==='caller').slice(-7).map(h=>h.text).join(' ');
+  const job=/job|placement|career|naukri|नौकरी|प्लेसमेंट|जॉब/i.test(recent);
+  if (/^(?:can i (?:just )?wait|give me a (?:minute|moment)|one second|ek minute|एक मिनट)[.!?।]*$/i.test(text)) return pair('pause');
+  if (job && /capable (?:nahi|nhi)|not (?:good|capable) enough|काबिल नहीं/i.test(text))
+    return pair(last===pair('doubtJob')?'nextJob':'doubtJob');
+  if (/interview|इंटरव्यू/i.test(text) && /blank|froze|freeze|atak|अटक|भूल/i.test(text))return pair('stuck');
+  if (/ghar|घर|home/i.test(text) && /sleep|neend|नींद/i.test(text))return pair('sleep');
+  if (/room|कमरे|flat/i.test(text) && /nobody|no one|koi|कोई|alone/i.test(text))return pair('room');
+  if (giving.test(text) && last===pair('reciprocity'))return pair('quiet');
   if (giving.test(text)) return hi ? speech.reciprocityHi : speech.reciprocityEn;
   if (overlooked.test(text) && /injur|hurt|चोट|chot/i.test(text))
     return last === (hi?speech.injuryHi:speech.injuryEn) ? (hi?speech.careHi:speech.careEn) : hi?speech.injuryHi:speech.injuryEn;
+  if (overlooked.test(text) && last===pair('injury'))return pair('quiet');
+  if (/ignored me|didn.t check|kisi ne (?:bhi )?(?:nahi|nhi) pooch|किसी ने भी नहीं पूछा/i.test(text))return pair('missed');
   if (/(?:man+|mood) (?:khara+b|udaas)|मन खराब/i.test(text))
     return hi ? speech.moodHi : speech.moodEn;
   if (/friends?|dost|दोस्त/i.test(text) && /job|placement|नौकरी|जॉब/i.test(text))
     return hi ? speech.comparisonHi : speech.comparisonEn;
-  if (!turn && text.split(/\s+/).length < 9) return hi ? speech.startHi : speech.startEn;
   if (/\b(?:not (?:good|capable) enough|not capable|capable nahi|capable nhi)\b|काबिल नहीं/i.test(text))
     return hi ? speech.doubtHi : speech.doubtEn;
   if (/khush|खुश|happy for/i.test(text) && /behind|pichhe|peeche|पीछे|bura|बुरा/i.test(text))
@@ -209,6 +241,7 @@ export function listeningReply(lang, text, turn, history = []) {
     return hi ? speech.behindHi : speech.behindEn;
   if (turn <= 1 && /nobody asked|no one asked|kisi ne nahi|किसी ने नहीं/i.test(text))
     return hi ? speech.careHi : speech.careEn;
+  if (!turn && text.split(/\s+/).length < 9) return hi ? speech.startHi : speech.startEn;
   const replies = hi ? [speech.hereHi, speech.nextHi, speech.timeHi, speech.hearingHi]
     : [speech.hereEn, speech.nextEn, speech.timeEn, speech.hearingEn];
   return replies[turn % replies.length];
@@ -222,7 +255,7 @@ export function mockDecide({ stage, lang, text, allText, turn, stories, played, 
   if (stage === 'listening') {
     if (!stories.some(s => s.lang === lang && scoreStory(s,context))) {
       if (turn > 0) return {action:'stay',reply:listeningReply(lang,text,turn,history)};
-      const reply = lang === 'hi' ? 'अभी बस बात करें, या कोई कहानी सुनना चाहेंगे?' : 'Would you like to talk for a bit, or hear a story?';
+      const reply = lang === 'hi' ? speech.unsureHi : speech.unsureEn;
       return { action:'ask', reply };
     }
     if (turn === 0 && String(text).trim().split(/\s+/).length < 25) {

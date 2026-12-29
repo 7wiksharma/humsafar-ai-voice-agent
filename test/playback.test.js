@@ -206,3 +206,17 @@ test('breath phases advance on the timer with no network calls during the hold',
   assert.equal(elements.cut.hidden,true);
   assert.deepEqual(requested,['evening_en0']);
 });
+
+test('browser fallback prefers natural voices in the requested language',()=>{
+  const script=tryPage(null).split('<script>')[1].split('</script>')[0];
+  const voices=[
+    {lang:'en-IN',name:'Standard',localService:true},
+    {lang:'en-US',name:'Natural Online',localService:false},
+    {lang:'hi_IN',name:'Hindi',localService:true}
+  ];
+  const choose=new Function('speechSynthesis','privateSession',script.slice(script.indexOf('function voiceScore'),script.indexOf('function speak('))+';return pickVoice');
+  const synth={getVoices:()=>voices};
+  assert.equal(choose(synth,false)('en'),voices[1]);
+  assert.equal(choose(synth,false)('hi'),voices[2]);
+  assert.equal(choose(synth,true)('en'),voices[0]);
+});

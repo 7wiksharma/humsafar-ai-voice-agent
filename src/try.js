@@ -202,7 +202,11 @@ async function narrate(a,l,token=generation) {
   const label = source=>{
     if(typeof mode !== 'undefined') mode.textContent=mode.textContent.split(' · ')[0]+' · '+source;
   };
-  if(!audio)label('Browser voice'+(enabled?' ('+(reason || 'local line')+')':''));
+  if(!audio){
+    const why=privateSession?'private mode':typeof cloud==='undefined'?'':!cloud.checked?'cloud off':
+      !available.voice?'ElevenLabs unavailable':reason || 'local line';
+    label('Browser voice'+(why?' ('+why+')':''));
+  }
   if (audio) {
     const played = await new Promise(resolve=>{
       const player = new Audio('data:audio/mpeg;base64,'+audio);
@@ -276,21 +280,18 @@ function voiceScore(v) {
   return s;
 }
 function pickVoice(l) {
-  const want = l === 'hi' ? ['hi-IN'] : ['en-IN', 'en-GB', 'en-US'];
-  const voices = speechSynthesis.getVoices();
-  for (const w of want) {
-    const matches = voices.filter((x) => x.lang.replace('_', '-') === w).sort((a, b) => voiceScore(b) - voiceScore(a));
-    if (matches.length) return matches[0];
-  }
-  return voices.find((x) => x.lang.startsWith(l)) || null;
+  const candidates=speechSynthesis.getVoices().filter(v=>
+    v.lang.toLowerCase().split(/[-_]/)[0]===l && (!privateSession || v.localService));
+  const rank=v=>voiceScore(v)+(/[-_]in$/i.test(v.lang)?2:0);
+  return candidates.sort((a,b)=>rank(b)-rank(a))[0] || null;
 }
 function speak(text, l, story=false,slow=false) {
   return new Promise((resolve) => {
     if (muted || !('speechSynthesis' in window)) return resolve();
     const u = new SpeechSynthesisUtterance(text);
     const v = pickVoice(l); if (v) u.voice = v;
-    u.lang = l === 'hi' ? 'hi-IN' : 'en-IN';
-    u.rate = slow ? 0.76 : 0.95;
+    u.lang = v?.lang || (l === 'hi' ? 'hi-IN' : 'en-IN');
+    u.rate = slow ? 0.86 : story ? 0.92 : 0.96;
     u.onstart = () => { if(finishVoice===done) window.studio?.set(story?'reading':'speaking'); };
     u.onboundary = () => window.studio?.beat();
     const timer = setTimeout(() => { if (finishVoice === done) interrupt(); }, Math.max(8000,text.length*180));
@@ -409,8 +410,17 @@ ${demo ? '    data = await localTurn(body);' : `    const r = await fetch('/api/
   // goodbye must still end the session, so it isn't a new-turn window.
   controls(!ended && data.stage!=='ended' && !muted);
   if(data.actions[0]?.webCue)await prepareBreath(data.actions,token);
+  let previous;
   for (const a of data.actions) {
     if(token!==generation)return;
+    // Leave space between a bridge, a story and its reflection. The breathing
+    // clock and bedtime script already provide their own pauses.
+    if(previous?.type==='say' && a.type==='say' && !previous.webCue &&
+       previous.pauseMs===undefined && !muted && window.studio){
+      await quiet(previous.storyId?650:320,token);
+      if(token!==generation)return;
+    }
+    previous=a;
     if (a.type === 'say' && a.storyId) {
       if(canPlay)lastStory=a;
       add('<div class="story"><div class="who">Connecting a voice</div><b>' + esc(a.title) + '</b><div class="who" style="margin-top:4px">' + (a.scene === 'otherSide' ? 'The other side' : a.scene === 'later' ? 'A little later' : 'Story') + '</div><p>' + esc(a.text) + '</p></div>');

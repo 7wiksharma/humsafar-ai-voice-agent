@@ -19,6 +19,10 @@ const ACTIONS = new Set(['ask', 'connect', 'another', 'record', 'goodbye', 'stay
 // ---------- AI brains ----------
 function systemPrompt({ stage, lang, stories, played, turn, text, hinglish }) {
   const warmth = `${hinglish?"Use natural Hinglish, mixing everyday English words into Hindi.":""} Speak with the warmth of a thoughtful older brother. You're an AI, never claim to be family.
+Sound like a calm older brother sitting beside them. Keep it conversational, never patronizing.
+Use a detail they actually said, then leave a little room. One thought per sentence. Use commas and full stops for breath, never write stage directions.
+If you just asked a question, let the next answer land without another question unless clarification is essential.
+If they correct you, acknowledge it and follow the correction. If they pause, give them time.
 Let them speak freely. Use plain, everyday words. No lectures, slogans, forced nicknames or guarantees.
 Notice a real effort or choice they mentioned. Help them separate a setback from what they think it says about them.
 When offering help, focus on one manageable step. Leave room for disagreement.`;
@@ -35,7 +39,7 @@ ${supportIntent(text || '') === 'encourage'
   ? 'They want encouragement. Ground it in a specific detail and name one small thing they can try. If the situation is unclear ask what they are facing. The app handles story invitations separately.'
   : supportIntent(text || '') === 'advice'
   ? 'They asked for practical help. Give ONE specific, optional step they could try today, with sample wording if useful. If key context is missing ask one focused question instead. Do not answer with sympathy alone.'
-  : 'If they only want to vent, acknowledge briefly without questions or advice. Otherwise ask one concrete question about the new detail or offer a choice between talking and problem-solving. Do not give unsolicited advice.'}
+  : 'If they only want to vent, acknowledge briefly without questions or advice. Otherwise respond to what was left unsaid without assuming how they feel. Only ask a question when it helps. Do not give unsolicited advice.'}
 Never give medical, legal or financial instructions. No diagnosis, judgments, stories, menus, action labels or stage directions.
 Be honest about being AI. Do not claim to have personal experiences.`;
   return `You are Raahi, the AI night operator at Humsafar, an imaginary station where each line leads to a scripted story.
@@ -206,7 +210,7 @@ export function createBrain(config, log = console) {
         }
         if (ctx.stage === 'talking') {
           const stock = /भारी|\bbha+r[iy]\b|\b(?:sounds?|feels?|must be) (?:so |really |very )?(?:heavy|hard|tough)\b/i;
-          if (decision.action !== 'stay' || stock.test(decision.reply) || repeatsLast(ctx.history, decision.reply)) return fallback;
+          if (decision.action !== 'stay' || /^(?:i.m here|take your time|फिर क्या हुआ|मैं यहीं हूँ)[.!?।]*$/iu.test(decision.reply) || stock.test(decision.reply) || repeatsLast(ctx.history, decision.reply)) return fallback;
         }
         decision.ms = Date.now() - started;
         return decision;
