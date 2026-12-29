@@ -7,10 +7,10 @@ function playback() {
   const elements={}, played=[];
   const keys='12345690'.split('').map(d=>({dataset:{d}}));
   const document={
-    getElementById:id=>elements[id] ||= {style:{},textContent:'',hidden:true,classList:{remove(){}},html:'',insertAdjacentHTML(_,markup){this.html+=markup;},replaceChildren(){this.html='';},querySelector(){return null}},
+    getElementById:id=>elements[id] ||= {style:{},textContent:'',hidden:true,setAttribute(){},classList:{add(){},remove(){}},html:'',insertAdjacentHTML(_,markup){this.html+=markup;},replaceChildren(){this.html='';},querySelector(){return null}},
     querySelectorAll:q=>q==="#keys button"?keys:[],
   };
-  const window={addEventListener(){}};
+  const window={addEventListener(){},SpeechRecognition:class {start(){window.active=this;this.onstart();} abort(){this.aborted=true;}}};
   const fetch=async()=>({json:async()=>({voice:true})});
   class Audio {
     play(){played.push(this);return Promise.resolve();}
@@ -19,7 +19,7 @@ function playback() {
   const script=tryPage(null).split('<script>')[1].split('</script>')[0];
   const run=new Function('window','document','fetch','Audio',script+
     ';return {send, attach(op){operator=op;stories=[];muted=true;}, setup(turn,request){localTurn=turn;requestAI=request;cloud.checked=true;available.voice=true}};');
-  return {...run(window,document,fetch,Audio),elements,played,keys};
+  return {window,...run(window,document,fetch,Audio),elements,played,keys};
 }
 const story=async()=>({stage:'after_story',actions:[
   {type:'say',storyId:'en-11',text:'One plate',lang:'en'},
@@ -229,4 +229,39 @@ test('ElevenLabs-only mode labels text fallback instead of swapping voices',asyn
   assert.match(elements.mode.textContent,/Text only.*free quota guard/);
   assert.equal(played.length,0);
   assert.match(elements.feed.html,/A line/);
+});
+
+test('mic combines phrases across pauses and only sends the reviewed draft once',async()=>{
+  const {window,elements,setup}=playback();
+  const turns=[];
+  setup(async body=>{turns.push(body.text);return {stage:'talking',actions:[]};});
+  elements.mic.onclick();
+  const mic=window.active;
+  assert.ok(mic.continuous && mic.interimResults);
+  const results=(...words)=>mic.onresult({results:words.map(transcript=>[{transcript}])});
+  results('my');
+  results('my marks','are');
+  results('my marks','are 58%');
+  mic.onend();
+  assert.equal(elements.text.value,'my marks are 58%');
+  assert.deepEqual(turns,[]);
+  elements.mic.onclick();
+  window.active.onresult({results:[[{transcript:'and hers 94%'}]]});
+  elements.mic.onclick();
+  results('stale');
+  elements.send.onclick();
+  await tick();
+  assert.deepEqual(turns,['my marks are 58% and hers 94%']);
+});
+test('manual edits survive late microphone results and silence sends nothing',()=>{
+  const {window,elements}=playback();
+  elements.mic.onclick();
+  window.active.onerror({error:'no-speech'});
+  assert.match(elements.status.textContent,/No speech/);
+  elements.mic.onclick();
+  elements.text.value='corrected';
+  elements.text.oninput();
+  assert.equal(window.active.aborted,true);
+  window.active.onresult({results:[[{transcript:'noise'}]]});
+  assert.equal(elements.text.value,'corrected');
 });

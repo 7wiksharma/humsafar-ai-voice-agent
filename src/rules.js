@@ -77,6 +77,10 @@ export const speech = {
   "behindEn": "It can be hard to see your own progress when everyone else seems ahead.",
   "careHi": "आप चाह रहे थे कि कोई एक बार पूछ ले कि आप कैसे हैं।",
   "careEn": "It sounds like even one person checking in would have mattered.",
+  "clarifyHi": "शायद मैंने बात ठीक से नहीं समझी। एक बार फिर बताओगे?",
+  "clarifyEn": "I might have missed your point. Could you say that another way?",
+  "detailHi": "इसमें किस बात पर थोड़ा और बात करना चाहोगे?",
+  "detailEn": "Which part would you like to talk through?",
   "hereHi": "मैं यहीं हूँ।",
   "nextHi": "फिर क्या हुआ?",
   "timeHi": "हम्म। आराम से बताइए।",
@@ -251,9 +255,9 @@ export function listeningReply(lang, text, turn, history = []) {
   if (turn <= 1 && /nobody asked|no one asked|kisi ne nahi|किसी ने नहीं/i.test(text))
     return hi ? speech.careHi : speech.careEn;
   if (!turn && text.split(/\s+/).length < 9) return hi ? speech.startHi : speech.startEn;
-  const replies = hi ? [speech.hereHi, speech.nextHi, speech.timeHi, speech.hearingHi]
-    : [speech.hereEn, speech.nextEn, speech.timeEn, speech.hearingEn];
-  return replies[turn % replies.length];
+  const unclear = text.trim().split(/\s+/).length < 4 || /[?？]$/.test(text.trim());
+  if (unclear && last!==pair('clarify')) return pair('clarify');
+  return pair(last===pair('detail')?'clarify':'detail');
 }
 
 // ---------- Mock brain ----------

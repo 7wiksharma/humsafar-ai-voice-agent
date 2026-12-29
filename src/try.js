@@ -264,6 +264,7 @@ const add = (html) => { feed.insertAdjacentHTML('beforeend', html); feed.scrollT
 const status = (t) => { statusEl.textContent = t || ''; };
 
 document.querySelectorAll('.lang button').forEach((b) => b.onclick = () => {
+  if(rec) stopListening();
   lang = b.dataset.l;
   ${demo ? 'if (operator) {operator.state.lang = lang;operator.state.language="";}' : ''}
   if(cut)document.getElementById('talkOnly').textContent=lang==='hi'?'बस बात करें':'Just talk';
@@ -319,27 +320,56 @@ function listen() {
   if (!SR || ended) { status(SR ? '' : 'Voice input is not supported in this browser. Type instead, or use Chrome.'); return; }
   const active = rec = new SR();
   rec.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
-  rec.interimResults = false; rec.maxAlternatives = 1;
-  const mic = document.getElementById('mic');
-  mic.classList.add('listening'); status('Listening… speak now');
-  let got = false;
-  rec.onresult = (e) => { if(rec!==active)return; got = true; window.studio?.clear(); send({ text: e.results[0][0].transcript }); };
-  rec.onerror = () => { if(rec!==active)return; window.studio?.clear();got=true; status('Mic unavailable. Type your message instead.'); };
-  rec.onend = () => {
+  active.continuous = true;
+  active.interimResults = true;
+  active.maxAlternatives = 1;
+  const mic = document.getElementById('mic'), input=document.getElementById('text');
+  const prefix=(input.value || '').trim();
+  mic.classList.add('listening');
+  mic.textContent='■';
+  mic.setAttribute('aria-label','Stop listening');
+  status('Starting microphone…');
+  active.onstart=()=>{
     if(rec!==active)return;
-    rec=null;mic.classList.remove('listening');
-    if(!busy) window.studio?.clear();
-    if(!got) status('Tap the mic to speak.');
+    status('Listening… Pause anytime. Tap ■ to edit or Send to reply.');
+    window.studio?.mic();
   };
-  try { rec.start(); window.studio?.mic(); } catch { stopListening(); }
+  active.onresult = e => {
+    if(rec!==active)return;
+    // The browser replaces interim hypotheses in this cumulative list.
+    const words=Array.from(e.results,r=>r[0]?.transcript?.trim()).filter(Boolean);
+    const draft=[prefix,...words].filter(Boolean).join(' ');
+    input.value=draft.slice(0,1000);
+    input.scrollLeft=input.scrollWidth;
+    if(draft.length>=1000){stopListening();status('Message limit reached. Review before sending.');}
+  };
+  active.onerror=e=>{
+    if(rec!==active)return;
+    stopListening();
+    status(e.error==='not-allowed'?'Allow microphone access or type instead.':
+      e.error==='no-speech'?'No speech detected. Tap the mic to retry.':'Microphone stopped. Check your text or try again.');
+  };
+  active.onend=()=>{
+    if(rec!==active)return;
+    stopListening(false);
+    status(input.value?.trim()?'Check your words, then tap Send.':'No speech detected. Tap the mic to retry.');
+  };
+  try { active.start(); } catch { stopListening();status('Mic could not start. Try again or type.'); }
 }
-function stopListening(){
+function stopListening(abort=true){
   const active=rec;
   rec=null;
-  active?.abort();
-  document.getElementById('mic').classList.remove('listening');
+  if(abort)active?.abort();
+  const mic=document.getElementById('mic');
+  mic.classList.remove('listening');
+  mic.textContent='🎙';
+  mic.setAttribute('aria-label','Speak');
   window.studio?.clear();
 }
+document.getElementById('text').oninput=()=>{
+  if(rec){stopListening();status('Mic off. Review and tap Send.');}
+};
+window.addEventListener('pagehide',()=>{if(rec)stopListening();});
 
 // ---- talking to the operator ----
 async function send(body) {
@@ -489,12 +519,13 @@ document.getElementById('start').onclick = async () => {
 };
 document.getElementById('mic').onclick = () => {
   if (!takeTurn()) { status('Waiting for the operator…'); return; }
-  if (rec) {stopListening();status('Mic off');return;}
+  if (rec) {stopListening();status('Mic off. Review and tap Send.');return;}
   listen();
 };
 document.getElementById('send').onclick = () => {
   const input = document.getElementById('text');
-  if (!input.value.trim() || !takeTurn()) return;
+  if (!input.value.trim()){if(rec)status('Waiting for speech…');return;}
+  if (!takeTurn()) return;
   stopListening();
   window.studio?.unlock();
   send({text:input.value.trim()});
