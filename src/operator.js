@@ -8,7 +8,7 @@
 // tests can drive it exactly like a real call does.
 
 import { companion, welcome } from './companion.js';
-import { mockDecide } from './rules.js';
+import { mockDecide, comparesScores, sceneIntro } from './rules.js';
 import { practiceCommand, opening, practiceFeedback } from './practice.js';
 import { detectLang } from './lang.js';
 import { isCrisis, HELPLINE, SAFETY_FOLLOW_UP } from './safety.js';
@@ -82,6 +82,10 @@ export function createOperator({ brain, stories, audioUrl, allowRecording=true, 
   let offeredStory;
   let lastOfferId;
   function matchingStory(context) {
+    if(comparesScores(context)){
+      const id=state.lang==='hi'?'hi-01':'en-03';
+      return stories.find(s=>s.id===id && !state.played.includes(id));
+    }
     const opts = {lang:state.lang,exclude:state.played};
     // A job mention alone should not drown out comparison with friends.
     const peers = /\bfriends?\b|dost|दोस्त/i.test(context) &&
@@ -157,14 +161,11 @@ export function createOperator({ brain, stories, audioUrl, allowRecording=true, 
     const scene = digit === '3' ? 'otherSide' : 'later';
     if (!currentStory[scene] || heard.has(digit)) return [say(menu(), lang)];
     heard.add(digit);
-    const hi = lang === 'hi';
-    const intro = digit === '3'
-      ? (hi ? `अब सुनिए, ${perspective} की ज़ुबानी।` : `Here's ${perspective}.`)
-      : (hi ? 'कुछ वक़्त बाद।' : 'A little later, in the same story.');
+    const intro=sceneIntro(currentStory,scene);
     onEvent({ kind: 'scene', id, title, scene, perspective, lang });
-    return [say(intro, lang),
+    return [{...say(intro, lang),sceneIntroId:id,sceneName:scene},
       { type: 'say', text: currentStory[scene], lang, storyId: id, scene, placeholder: true },
-      say(menu(), lang)];
+      {...say(menu(), lang),phoneMenu:true}];
   }
 
   function storyActions(storyId) {
@@ -249,6 +250,10 @@ export function createOperator({ brain, stories, audioUrl, allowRecording=true, 
       if (command) return practiceControl(command);
     }
 
+    if(/^(?:(?:why is|what is|what.s) your name(?: [a-z]+)?|why (?:are you called|do you call yourself) [a-z]+|(?:aapka|tumhara) naam .{0,20}(?:kya|kyu+n?) hai|(?:आपका|तुम्हारा) नाम .{0,18}(?:क्या|क्यों) है)[?.!।]*$/iu.test(text)){
+      offeredStory=undefined;
+      return [say(state.lang==='hi'?speech.nameHi:speech.nameEn)];
+    }
     const special=route(text);
     if(special)return special;
     state.history.push({role:'caller',text});
@@ -258,6 +263,10 @@ export function createOperator({ brain, stories, audioUrl, allowRecording=true, 
     const offer = offeredStory;
     offeredStory = undefined;
     const accepted = offer && /^(?:yes|sure|yes please|go ahead|haan|ha|हाँ|हां|सुनाओ|sunao)(?:[ ,]+(?:sunao|सुनाओ|please))?[.!?।]*$/iu.test(text);
+    if(state.stage==='talking' && comparesScores(text) && !preference(text)){
+      const repeated=comparesScores(state.callerText.at(-2)||'');
+      return [say(speech[(repeated?'compare':'marks')+(state.lang==='hi'?'Hi':'En')])];
+    }
     const choice = accepted ? 'story' : preference(text);
     if (accepted) state.lang = offer.lang;
     if (!state.language && choice && /\b(?:baat|suno|sunao|kahani|kahaani|sunni|nahi|karu+n?|kru+n?|kaise|salah|chahiye|himmat|karo|kro|hausla)\b/i.test(text)) state.lang = 'hi';
@@ -267,11 +276,17 @@ export function createOperator({ brain, stories, audioUrl, allowRecording=true, 
       state.turn = 0;
     }
     if (choice === 'story') {
+      const requested=text.match(/story about (.+)/i)?.[1].replace(/[.!?]+$/,'').trim();
+      const refersBack=/^(?:that|this|it|the same thing|what i said)$/i.test(requested||'');
+      const previous=state.callerText.slice(0,-1);
+      if(refersBack && !state.language && previous.length){
+        state.lang=detectLang(previous.at(-1),'',state.lang);
+      }
       const hi = state.lang === 'hi';
       const intro = hi ? speech.introHi
         : speech.introEn;
       // Respect a new topic before considering earlier messages in this session.
-      const topic = text.match(/story about (.+)/i)?.[1];
+      const topic = refersBack ? null : requested;
       const match = accepted ? offer : topic ? matchingStory(topic) : recentMatch(state.callerText.slice(0,-1));
       const preferred = match?.id || (hi ? 'hi-11' : 'en-11');
       return [say(intro), ...storyActions(preferred)];

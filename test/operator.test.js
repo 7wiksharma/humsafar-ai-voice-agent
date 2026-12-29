@@ -600,3 +600,26 @@ test('a second request for help uses different wording, then respects listening'
   assert.match(next[0].text,/Got a minute/);
   assert.equal((await op.handleUtterance('No advice, just listen'))[0].text,'Of course. I’m listening.');
 });
+
+test('misheard name and Hindi percent comparison survive an English reference back',async()=>{
+  const {op}=setup();
+  await op.handleUtterance('Just talk');
+  assert.match((await op.handleUtterance('Why is your name Anahi?'))[0].text,/Raahi.*traveller/);
+  const a=await op.handleUtterance('Mere 61% aaye 10th mein aur uske 89%.','en-IN');
+  assert.match(a[0].text,/नंबर/);
+  const b=await op.handleUtterance('Meri sirf 61% aaye hain dance mein aur meri Kazan ke 89','en-IN');
+  assert.notEqual(a[0].text,b[0].text);
+  const story=await op.handleUtterance('Tell me a story about that.','en-IN');
+  assert.equal(story[1].storyId,'hi-01');
+  assert.equal(op.handleDtmf('6')[0].reflectionId,'hi-01');
+  const scene=op.handleDtmf('3');
+  assert.match(scene[0].text,/दादी/);
+  assert.equal(scene[1].scene,'otherSide');
+  assert.equal(scene[2].phoneMenu,true);
+});
+
+test('unrelated percentages do not force a board result',async()=>{
+  const {comparesScores}=await import('../src/rules.js');
+  assert.equal(comparesScores('My battery went from 94% to 58%'),false);
+  assert.equal(comparesScores('My exam score is 58%'),false);
+});

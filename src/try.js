@@ -69,6 +69,7 @@ ${demo ? '<link rel="stylesheet" href="/studio.css"><script type="module" src="/
 <div id="feed"><p class="note">${demo ? 'Try Humsafar without a phone call. Type or tap the mic. Local mode matches stories in this tab. Your browser may use online speech services. No story recording here.' : 'Private browser test. Your messages are visible to the Humsafar team. The browser uses its own voice for scripted stories.'}</p>
 ${demo ? `<div class="note" id="cloudChoice" hidden>
 <label><input id="cloud" type="checkbox"> Enable <strong id="providers"></strong> for this demo</label>
+<label><input type="checkbox" id="voiceOnly"> ElevenLabs only (text fallback, except safety and private mode)</label>
 <p>18+ only, outside the EEA, UK and Switzerland. Use fictional examples only. Gemini may use messages to improve Google products. ElevenLabs receives narration and operator replies. Free quota only, with browser fallback.</p>
 <a style="color:inherit" href="https://elevenlabs.io" target="_blank" rel="noreferrer">Voice by ElevenLabs</a></div>
 <div id="mode" class="note" role="status">Local matching · Browser voice</div>` : ''}
@@ -134,7 +135,7 @@ async function localTurn(body) {
     actions[0].audio = pendingVoice.audio;
     actions[0].reason = pendingVoice.reason;
   }
-  return { actions, stage:operator.state.stage, lang:operator.state.lang,
+  return { actions:actions.filter(a=>!a.phoneMenu), stage:operator.state.stage, lang:operator.state.lang,
     locked:operator.state.language, mood:operator.state.mood, ghost:operator.state.ghost,slow:operator.state.slow };
 }` : 'const KEY = ' + k + ';'}
 let muted = false, finishVoice;
@@ -188,11 +189,11 @@ async function narrate(a,l,token=generation) {
   let audio = a.audio, reason=a.reason;
   const enabled = !privateSession && typeof cloud !== 'undefined' && cloud.checked && available.voice;
   const key = Object.keys(fixed).find(k=>fixed[k]===a.text);
-  if (enabled && !audio && !reason && (a.storyId || key || a.reflectionId)) {
+  if (enabled && !audio && !reason && (a.storyId || key || a.reflectionId || a.sceneIntroId)) {
     status('Preparing voice…');
     const result = a.storyId
       ? await requestAI('story',{id:a.storyId,scene:a.scene})
-      : await requestAI('fixed',{key,reflection:a.reflectionId,consent:true});
+      : await requestAI('fixed',{key,reflection:a.reflectionId,intro:a.sceneIntroId,scene:a.sceneName,consent:true});
     if(token!==generation)return;
     audio=result.audio;reason=result.reason;
     if(audio) a.audio=audio;
@@ -202,9 +203,12 @@ async function narrate(a,l,token=generation) {
   const label = source=>{
     if(typeof mode !== 'undefined') mode.textContent=mode.textContent.split(' · ')[0]+' · '+source;
   };
+  const strict=typeof cloud!=='undefined' && cloud.checked && !privateSession &&
+    document.getElementById('voiceOnly')?.checked && operator?.state.stage!=='safety';
   if(!audio){
     const why=privateSession?'private mode':typeof cloud==='undefined'?'':!cloud.checked?'cloud off':
       !available.voice?'ElevenLabs unavailable':reason || 'local line';
+    if(strict){label('Text only ('+why+')');return;}
     label('Browser voice'+(why?' ('+why+')':''));
   }
   if (audio) {
@@ -231,6 +235,7 @@ async function narrate(a,l,token=generation) {
       player.play().catch(()=>done(false));
     });
     if (played || muted || token!==generation) return;
+    if(strict){label('Text only · playback blocked');return;}
     label('Browser voice (playback blocked)');
   }
   try { await speak(a.text,l,!!a.storyId,a.slow || slowMode); }

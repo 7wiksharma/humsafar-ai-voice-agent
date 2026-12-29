@@ -220,3 +220,13 @@ test('browser fallback prefers natural voices in the requested language',()=>{
   assert.equal(choose(synth,false)('hi'),voices[2]);
   assert.equal(choose(synth,true)('en'),voices[0]);
 });
+
+test('ElevenLabs-only mode labels text fallback instead of swapping voices',async()=>{
+  const {setup,send,elements,played}=playback();
+  elements.voiceOnly={checked:true};
+  setup(async()=>({stage:'talking',actions:[{type:'say',text:'A line',reason:'free quota guard'}]}));
+  await send({text:'test'});
+  assert.match(elements.mode.textContent,/Text only.*free quota guard/);
+  assert.equal(played.length,0);
+  assert.match(elements.feed.html,/A line/);
+});
