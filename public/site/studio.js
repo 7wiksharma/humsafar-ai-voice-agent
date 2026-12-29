@@ -22,7 +22,7 @@ import {sceneFor, mixLevel, soundscape} from './atmosphere.js';
         </div>
       </section>
     </main>
-    <div class="scenes" aria-label="Change scenery"><button id="auto" aria-pressed="true" title="Follow the story">Auto</button><button data-bg="platform" aria-pressed="true">Midnight</button><button data-bg="summit">Sunset</button><button data-bg="falls">Falls</button><button id="ambient" aria-pressed="false">Ambience off</button></div>`);
+    <div class="scenes" aria-label="Change scenery"><button id="auto" aria-pressed="true" title="Follow the story">Auto</button><button data-bg="meadow" aria-pressed="true">Meadow</button><button data-bg="platform">Midnight</button><button data-bg="summit">Sunset</button><button data-bg="falls">Falls</button><button id="ambient" aria-pressed="false">Ambience off</button></div>`);
   const desk = document.querySelector('.desk'), intro = document.querySelector('.intro');
   const choice = byId('cloudChoice'), modeLabel = byId('mode');
   intro.append(choice);
@@ -49,10 +49,10 @@ import {sceneFor, mixLevel, soundscape} from './atmosphere.js';
   },true);
   const scenes = document.querySelectorAll('[data-bg]');
   const auto=byId('auto'), ambient=byId('ambient');
-  let selected='platform', suggested='platform', follow=true, bed;
+  let selected='meadow', suggested='meadow', follow=true, bed;
   const mix={enabled:false,muted:false,blocked:false,hidden:document.hidden,phase:'idle'};
   const adjust=()=>bed?.volume(mixLevel(mix));
-  const names={platform:'Train',summit:'Wind',falls:'Water'};
+  const names={meadow:'Wind',platform:'Train',summit:'Wind',falls:'Water'};
   function paint(id){
     selected=id;
     document.body.style.setProperty('--scene','url(/'+id+'.webp)');
@@ -61,7 +61,7 @@ import {sceneFor, mixLevel, soundscape} from './atmosphere.js';
     auto.setAttribute('aria-pressed',String(follow));
     ambient.textContent=mix.enabled && mix.muted ? 'Muted' : mix.enabled ? names[id]+' on' : 'Ambience off';
     ambient.setAttribute('aria-pressed',String(mix.enabled));
-    bed?.scene(id);
+    bed?.scene(id==='meadow'?'summit':id);
   }
   scenes.forEach(b=>b.onclick=()=>{follow=false;paint(b.dataset.bg)});
   auto.onclick=()=>{follow=!follow;paint(follow?suggested:selected)};
@@ -185,7 +185,7 @@ import {sceneFor, mixLevel, soundscape} from './atmosphere.js';
     ctx.save();ctx.translate(280,280);
     const r=207+power*24+5*Math.sin(t*2);
     const glow=ctx.createRadialGradient(-64,-88,8,0,0,r);
-    ['#ffd6ab','#fb827c','#a44dab','#4840ae','#151942','#a1ceff'].forEach((color,i)=>glow.addColorStop([0,.25,.55,.8,.96,1][i],color));
+    ['#fffbd8','#ffd67c','#eb8147','#488782','#153e39','#ffdb93'].forEach((color,i)=>glow.addColorStop([0,.25,.55,.8,.96,1][i],color));
     ctx.fillStyle=glow;ctx.beginPath();ctx.arc(0,0,r,0,2*Math.PI);ctx.fill();ctx.clip();
     ctx.globalCompositeOperation='screen';
     ctx.rotate(.35*Math.sin(t)-.34);
