@@ -23,6 +23,7 @@ function update() {
   });
   if (index === current) return;
   current = index;
+  document.body.classList.toggle('daylight',index===0);
   all('nav a').forEach((a,i) => i === index ? a.setAttribute('aria-current','location') : a.removeAttribute('aria-current'));
   $('output').value = '0' + (index + 1);
   document.documentElement.style.setProperty('--progress', (index+1)*100/3 + '%');
@@ -47,9 +48,12 @@ document.addEventListener('pointerleave', () => { px = py = -500; });
 function animate(t) {
   x += ((px < 0 ? 0 : (0.5-px/innerWidth)*16) - x)*.065;
   y += ((py < 0 ? 0 : (0.5-py/innerHeight)*12) - y)*.065;
-  const art = scenes[current].querySelector('img');
+  const art = scenes[current].querySelector('.art');
   art.style.setProperty('--x', x+'px');
   art.style.setProperty('--y', y+'px');
+  if(current===0){
+    $('.flight').style.translate = (x*3)+'px '+(y*3-scrollY*.25)+'px';
+  }
   ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.fillStyle = current === 1 ? '#baffee' : '#ffe7ae';
   lights.forEach(([u,v,a],i) => {
@@ -114,3 +118,4 @@ $('#read').onclick = async () => {
     $('article').textContent='Couldn’t load the stories. Close and reopen to retry.';
   }
 };
+

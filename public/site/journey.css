@@ -76,3 +76,61 @@ li{gap:6px}
 .loading :is(.filters,.end,.chapters){display:none}
 .hero-actions{display:flex;align-items:center;flex-wrap:wrap;gap:20px;font-size:15px}
 .hero-actions a+a{text-shadow:0 1px 5px #130826;font-weight:bold}
+
+/* The first stop moves from daylight into the two night scenes. */
+:root{--pine:#18392f;--sun:#e7592b}
+header{top:0;transition:color .4s}
+.daylight header,#journey{color:var(--pine)}
+.daylight header{background:linear-gradient(#fff9eb55,transparent)}
+.daylight .logo svg{color:inherit}
+.daylight nav a:is([aria-current],:hover){border-color:currentColor}
+.daylight .outline{border-color:#17392f80;background:#fffbe84d}
+.daylight .outline:hover{background:#fff8dd}
+#journey{background:#f8eed7}
+#journey .art{background:url(/meadow.webp) 72% center/cover}
+#journey:after{background:linear-gradient(90deg,#fff6dbbf,#fff6db87 33%,transparent 64%),linear-gradient(transparent 70%,#112116aa)}
+#journey .copy{width:56%;margin-left:8%}
+#journey small{display:flex;align-items:center;gap:10px;color:inherit;letter-spacing:.15em}
+#journey small svg{width:30px;height:25px;stroke-width:2.6;color:#cf491f}
+h1{font-size:min(12.2vw,23vh);margin:.04em 0 .12em;letter-spacing:-.08em}
+h1 em{color:var(--sun);font-style:normal}
+#journey p{max-width:24em;font-size:clamp(17px,1.4vw,23px);line-height:1.5}
+.hero-actions{gap:24px}
+.hero-actions .primary{background:var(--pine);color:#fffae9;box-shadow:0 5px 25px #16221420}
+.hero-actions .primary:hover{background:#284e39}
+.hero-actions a+a{font-weight:600;text-shadow:none;border-bottom:1px solid;padding-block:5px}
+.flight{position:absolute;left:49%;top:15%;width:28%;height:auto;pointer-events:none;stroke:none}
+.route{stroke:#244438aa;stroke-width:1.6;stroke-dasharray:5 8}
+.plane{transform-origin:370px 46px;filter:drop-shadow(1px 6px 5px #63372333)}
+@media(prefers-reduced-motion:no-preference){
+ .plane{animation:float-plane 5s ease-in-out infinite}
+ .route{animation:fly 14s linear infinite}
+ #journey .copy>*{animation:arrive .9s both}
+ #journey .copy p{animation-delay:.12s}
+ #journey .hero-actions{animation-delay:.22s}
+}
+@keyframes fly{to{stroke-dashoffset:-260}}
+@keyframes float-plane{50%{transform:translate(5px,-6px) rotate(7deg)}}
+@keyframes arrive{from{opacity:0;translate:0 18px}}
+dialog{background:#18392ff5;color:#fff7e6}
+select,.chapters button{background:#284c41}
+footer{background:linear-gradient(transparent,#111c17a6)}
+@media(max-aspect-ratio:1/1),(max-width:760px){
+ #journey .copy{width:89%;margin-left:6%}
+ #journey:after{background:linear-gradient(#fffbef22,#fff6daaa 36%,transparent 63%,#08181077)}
+ h1{font-size:21vw}
+ #journey p{font-size:clamp(15px,3.6vw,20px);max-width:22em}
+ .hero-actions{gap:14px;font-size:13px}
+ .hero-actions .primary{padding:14px 16px;gap:8px;font-size:13px}
+ .flight{top:10%;left:64%;width:30%}
+ #journey .art{background-position:74% center}
+}
+@media(max-height:580px){.flight{display:none}#journey:after{background:#fff6d892}}
+@media(max-aspect-ratio:3/4){
+ #journey{padding-top:15svh;background:linear-gradient(#b9d4d6,#ffeacb)}
+ #journey .art{top:auto;height:76%;mask-image:linear-gradient(transparent,#000 31%)}
+ #journey:after{background:linear-gradient(transparent 24%,#fff1d677 38%,transparent 55%,#101f1288)}
+ #journey .copy{width:90%}
+ .flight{top:10%;left:66%}
+}
+@media(max-width:370px){.hero-actions{gap:10px;font-size:12px}.hero-actions .primary{padding-inline:12px}}
